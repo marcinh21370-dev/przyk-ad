@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Revas — Kalkulator pomocniczy</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a2128;
+    --panel-2: #232c35;
+    --border: #2f3a45;
+    --text: #e8eef3;
+    --muted: #8a99a8;
+    --accent: #4fb3d9;
+    --accent-2: #6dd47e;
+    --warn: #e5a04b;
+    --bad: #e57373;
+    --good: #6dd47e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header {
+    background: var(--panel);
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  h1 small { color: var(--muted); font-weight: 400; margin-left: 8px; font-size: 13px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  nav.tabs {
+    display: flex;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  nav.tabs button {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    padding: 12px 18px;
+    cursor: pointer;
+    font-size: 14px;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+  }
+  nav.tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  nav.tabs button:hover { color: var(--text); }
+  main { padding: 20px 24px 60px; max-width: 1400px; margin: 0 auto; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .panel h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--text); }
+  .panel h2 .hint { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 8px; }
+  .grid { display: grid; gap: 12px; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  input[type="text"], input[type="number"], select, textarea {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 6px;
+    width: 100%;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  button.btn {
+    background: var(--accent);
+    color: #0f1419;
+    border: 0;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  button.btn:hover { filter: brightness(1.1); }
+  button.btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  button.btn.danger { background: var(--bad); color: #fff; }
+  button.btn.small { padding: 4px 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:hover td { background: var(--panel-2); }
+  .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--panel-2);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .pill.good { color: var(--good); background: rgba(109, 212, 126, 0.12); }
+  .pill.bad { color: var(--bad); background: rgba(229, 115, 115, 0.12); }
+  .pill.warn { color: var(--warn); background: rgba(229, 160, 75, 0.12); }
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .kpi {
+    background: var(--panel-2);
+    padding: 12px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .value { font-size: 20px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .empty { color: var(--muted); font-style: italic; padding: 14px 0; text-align: center; }
+  .bar {
+    height: 18px;
+    background: var(--panel-2);
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+    min-width: 60px;
+  }
+  .bar > span { display: block; height: 100%; background: var(--accent); }
+  .bar.pos > span { background: var(--good); }
+  .bar.neg > span { background: var(--bad); }
+  .nowrap { white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .good { color: var(--good); }
+  .bad { color: var(--bad); }
+  .warn { color: var(--warn); }
+  details { margin: 10px 0; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 6px 0; }
+  details[open] summary { margin-bottom: 8px; }
+  .hidden { display: none !important; }
+  .scroll-x { overflow-x: auto; }
+  .footer-note { color: var(--muted); font-size: 12px; padding: 12px 0; text-align: center; }
+  textarea { min-height: 140px; font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Revas <small>kalkulator pomocniczy do gry symulacyjnej</small></h1>
+  <div class="toolbar">
+    <button class="btn secondary" id="btnExport">Eksport JSON</button>
+    <button class="btn secondary" id="btnImport">Import JSON</button>
+    <button class="btn danger" id="btnReset">Reset</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="cfg" class="active">Konfiguracja</button>
+  <button data-tab="prod">Produkty</button>
+  <button data-tab="mach">Maszyny i inwestycje</button>
+  <button data-tab="ops">Personel i marketing</button>
+  <button data-tab="dec">Zaplanowane decyzje</button>
+  <button data-tab="fore">Prognoza</button>
+</nav>
+
+<main>
+
+<!-- KONFIGURACJA -->
+<section id="tab-cfg">
+  <div class="panel">
+    <h2>Stan wyjściowy <span class="hint">Punkt startu prognozy</span></h2>
+    <div class="grid grid-3">
+      <div>
+        <label>Aktualna tura</label>
+        <input type="number" id="cfg-turn" min="1" step="1">
+      </div>
+      <div>
+        <label>Gotówka startowa</label>
+        <input type="number" id="cfg-cash" step="100">
+      </div>
+      <div>
+        <label>Horyzont prognozy (tur)</label>
+        <input type="number" id="cfg-horizon" min="1" max="60" step="1">
+      </div>
+      <div>
+        <label>Stopa podatkowa (%)</label>
+        <input type="number" id="cfg-tax" min="0" max="100" step="0.5">
+      </div>
+      <div>
+        <label>Stopa procentowa kredytów / tura (%)</label>
+        <input type="number" id="cfg-rate" min="0" step="0.1">
+      </div>
+      <div>
+        <label>Zadłużenie startowe</label>
+        <input type="number" id="cfg-debt" step="100">
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Stałe koszty operacyjne <span class="hint">Pozycje płatne co turę niezależnie od produkcji</span></h2>
+    <table id="tbl-fixed">
+      <thead><tr><th>Nazwa</th><th class="num">Kwota / tura</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button class="btn small" id="add-fixed" style="margin-top:10px">+ Dodaj koszt stały</button>
+  </div>
+</section>
+
+<!-- PRODUKTY -->
+<section id="tab-prod" class="hidden">
+  <div class="panel">
+    <h2>Produkty <span class="hint">Każdy produkt = przepis na sprzedaż w turze</span></h2>
+    <div class="scroll-x">
+      <table id="tbl-products">
+        <thead><tr>
+          <th>Nazwa</th>
+          <th class="num">Koszt jedn.</th>
+          <th class="num">Cena sprzed.</th>
+          <th class="num">Popyt / tura</th>
+          <th class="num">Maks. produkcja / tura</th>
+          <th class="num">Marża jedn.</th>
+          <th class="num">Marża %</th>
+          <th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button class="btn small" id="add-product" style="margin-top:10px">+ Dodaj produkt</button>
+    <div class="footer-note">Maksymalna produkcja może być ograniczona przez maszyny/personel — kalkulator weźmie minimum z (popyt, prod. własna, zdolność maszyn).</div>
+  </div>
+</section>
+
+<!-- MASZYNY -->
+<section id="tab-mach" class="hidden">
+  <div class="panel">
+    <h2>Maszyny i inwestycje <span class="hint">Zdolność produkcyjna + koszt zakupu/utrzymania</span></h2>
+    <div class="scroll-x">
+      <table id="tbl-machines">
+        <thead><tr>
+          <th>Nazwa</th>
+          <th class="num">Koszt zakupu</th>
+          <th class="num">Zdolność / tura</th>
+          <th class="num">Utrzymanie / tura</th>
+          <th class="num">Żywotność (tur)</th>
+          <th>Status</th>
+          <th class="num">Kupiono w turze</th>
+          <th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button class="btn small" id="add-machine" style="margin-top:10px">+ Dodaj maszynę</button>
+    <div class="footer-note">Zdolność jest globalna — sumuje się dla wszystkich aktywnych maszyn i dzielona proporcjonalnie do popytu produktów.</div>
+  </div>
+</section>
+
+<!-- PERSONEL I MARKETING -->
+<section id="tab-ops" class="hidden">
+  <div class="panel">
+    <h2>Personel</h2>
+    <div class="grid grid-3">
+      <div>
+        <label>Liczba pracowników</label>
+        <input type="number" id="emp-count" min="0" step="1">
+      </div>
+      <div>
+        <label>Koszt / pracownik / tura</label>
+        <input type="number" id="emp-cost" min="0" step="10">
+      </div>
+      <div>
+        <label>Produktywność jedn. / pracownik / tura</label>
+        <input type="number" id="emp-prod" min="0" step="1">
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Marketing <span class="hint">Boost popytu w zależności od wydatków</span></h2>
+    <div class="grid grid-3">
+      <div>
+        <label>Wydatek marketingowy / tura</label>
+        <input type="number" id="mkt-spend" min="0" step="50">
+      </div>
+      <div>
+        <label>Wydatek referencyjny (=100% boostu)</label>
+        <input type="number" id="mkt-ref" min="1" step="100">
+      </div>
+      <div>
+        <label>Maks. boost popytu (%)</label>
+        <input type="number" id="mkt-max" min="0" step="5">
+      </div>
+    </div>
+    <div class="footer-note">
+      Wzór: <code>boost = min(maxBoost, maxBoost · spend/ref)</code>. Popyt każdego produktu w turze = bazowy · (1 + boost/100).
+      Ustaw <em>maxBoost = 0</em>, jeśli nie chcesz uwzględniać marketingu.
+    </div>
+  </div>
+</section>
+
+<!-- DECYZJE -->
+<section id="tab-dec" class="hidden">
+  <div class="panel">
+    <h2>Zaplanowane decyzje <span class="hint">Akcje wykonywane automatycznie w wybranych turach prognozy</span></h2>
+    <div class="scroll-x">
+      <table id="tbl-decisions">
+        <thead><tr>
+          <th class="num">Tura</th>
+          <th>Typ</th>
+          <th>Cel</th>
+          <th class="num">Wartość</th>
+          <th>Opis</th>
+          <th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button class="btn small" id="add-decision" style="margin-top:10px">+ Dodaj decyzję</button>
+    <div class="footer-note">
+      Typy: <strong>kup_maszynę</strong> (wartość = pomijana; kupuje wskazaną maszynę),
+      <strong>zmień_cenę</strong> (cel = produkt, wartość = nowa cena),
+      <strong>zmień_popyt</strong> (cel = produkt, wartość = nowy popyt),
+      <strong>zatrudnij</strong> (wartość = ± liczba pracowników),
+      <strong>marketing</strong> (wartość = nowy wydatek/turę),
+      <strong>kredyt</strong> (wartość = kwota; doliczana do gotówki i długu),
+      <strong>spłata</strong> (wartość = kwota; pomniejsza gotówkę i dług).
+    </div>
+  </div>
+</section>
+
+<!-- PROGNOZA -->
+<section id="tab-fore" class="hidden">
+  <div class="panel">
+    <h2>Kluczowe wskaźniki prognozy</h2>
+    <div class="kpi-row" id="kpi-row"></div>
+  </div>
+  <div class="panel">
+    <h2>Prognoza wieloturowa</h2>
+    <div class="scroll-x">
+      <table id="tbl-forecast">
+        <thead><tr>
+          <th class="num">Tura</th>
+          <th class="num">Przychód</th>
+          <th class="num">Koszt zm.</th>
+          <th class="num">Płace</th>
+          <th class="num">Marketing</th>
+          <th class="num">Utrzymanie</th>
+          <th class="num">Stałe</th>
+          <th class="num">Odsetki</th>
+          <th class="num">CAPEX</th>
+          <th class="num">Podatek</th>
+          <th class="num">Wynik</th>
+          <th class="num">Cash flow</th>
+          <th class="num">Gotówka</th>
+          <th class="num">Dług</th>
+          <th>Cash bar</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Szczegóły produkcji per tura</h2>
+    <div class="scroll-x">
+      <table id="tbl-fore-products">
+        <thead><tr><th class="num">Tura</th><th>Produkt</th><th class="num">Popyt</th><th class="num">Zdolność</th><th class="num">Sprzedaż</th><th class="num">Przychód</th><th class="num">Koszt zm.</th><th class="num">Marża</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="panel" style="display:none" id="io-panel">
+  <h2 id="io-title">Eksport / Import JSON</h2>
+  <textarea id="io-area"></textarea>
+  <div style="margin-top:10px; display:flex; gap:8px;">
+    <button class="btn" id="io-apply">Zastosuj import</button>
+    <button class="btn secondary" id="io-close">Zamknij</button>
+  </div>
+</div>
+
+</main>
+
+<script>
+"use strict";
+
+const STORAGE_KEY = "revas-calc-v1";
+
+const defaultState = () => ({
+  cfg: {
+    turn: 1,
+    cash: 10000,
+    horizon: 12,
+    tax: 19,
+    rate: 1.5,
+    debt: 0,
+  },
+  fixed: [
+    { id: uid(), name: "Czynsz", amount: 500 },
+  ],
+  products: [
+    { id: uid(), name: "Produkt A", unitCost: 20, price: 50, demand: 100, maxProd: 1000 },
+  ],
+  machines: [
+    { id: uid(), name: "Maszyna 1", cost: 5000, capacity: 200, maintenance: 50, lifespan: 60, owned: true, purchasedTurn: 1 },
+  ],
+  employees: { count: 2, cost: 800, productivity: 80 },
+  marketing: { spend: 200, reference: 2000, maxBoost: 30 },
+  decisions: [],
+});
+
+function uid() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+let state = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return defaultState();
+}
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+function fmt(n, digits = 0) {
+  if (!isFinite(n)) return "—";
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  return sign + abs.toLocaleString("pl-PL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function pct(n, digits = 1) {
+  if (!isFinite(n)) return "—";
+  return (n * 100).toLocaleString("pl-PL", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + "%";
+}
+
+// ----- Tabs -----
+document.querySelectorAll("nav.tabs button").forEach(b => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
+    document.getElementById("tab-" + b.dataset.tab).classList.remove("hidden");
+    if (b.dataset.tab === "fore") renderForecast();
+  });
+});
+
+// ----- Render: Config -----
+function renderConfig() {
+  document.getElementById("cfg-turn").value = state.cfg.turn;
+  document.getElementById("cfg-cash").value = state.cfg.cash;
+  document.getElementById("cfg-horizon").value = state.cfg.horizon;
+  document.getElementById("cfg-tax").value = state.cfg.tax;
+  document.getElementById("cfg-rate").value = state.cfg.rate;
+  document.getElementById("cfg-debt").value = state.cfg.debt;
+  renderFixed();
+}
+[["cfg-turn","turn"],["cfg-cash","cash"],["cfg-horizon","horizon"],["cfg-tax","tax"],["cfg-rate","rate"],["cfg-debt","debt"]]
+  .forEach(([id, key]) => {
+    document.getElementById(id).addEventListener("input", e => {
+      state.cfg[key] = parseFloat(e.target.value) || 0;
+      save();
+    });
+  });
+
+function renderFixed() {
+  const tbody = document.querySelector("#tbl-fixed tbody");
+  tbody.innerHTML = "";
+  if (!state.fixed.length) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty">Brak kosztów stałych</td></tr>`;
+    return;
+  }
+  state.fixed.forEach(f => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="text" data-k="name" value="${escapeAttr(f.name)}"></td>
+      <td class="num"><input type="number" data-k="amount" value="${f.amount}" style="text-align:right"></td>
+      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
+    `;
+    tr.querySelectorAll("input").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const k = inp.dataset.k;
+        f[k] = k === "amount" ? (parseFloat(inp.value) || 0) : inp.value;
+        save();
+      });
+    });
+    tr.querySelector("[data-del]").addEventListener("click", () => {
+      state.fixed = state.fixed.filter(x => x.id !== f.id);
+      save(); renderFixed();
+    });
+    tbody.appendChild(tr);
+  });
+}
+document.getElementById("add-fixed").addEventListener("click", () => {
+  state.fixed.push({ id: uid(), name: "Nowy koszt", amount: 0 });
+  save(); renderFixed();
+});
+
+// ----- Render: Products -----
+function renderProducts() {
+  const tbody = document.querySelector("#tbl-products tbody");
+  tbody.innerHTML = "";
+  if (!state.products.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty">Brak produktów</td></tr>`;
+    return;
+  }
+  state.products.forEach(p => {
+    const margin = p.price - p.unitCost;
+    const marginPct = p.price ? margin / p.price : 0;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="text" data-k="name" value="${escapeAttr(p.name)}"></td>
+      <td class="num"><input type="number" data-k="unitCost" value="${p.unitCost}" style="text-align:right"></td>
+      <td class="num"><input type="number" data-k="price" value="${p.price}" style="text-align:right"></td>
+      <td class="num"><input type="number" data-k="demand" value="${p.demand}" style="text-align:right"></td>
+      <td class="num"><input type="number" data-k="maxProd" value="${p.maxProd}" style="text-align:right"></td>
+      <td class="num ${margin >= 0 ? 'good' : 'bad'}">${fmt(margin, 2)}</td>
+      <td class="num ${marginPct >= 0 ? 'good' : 'bad'}">${pct(marginPct)}</td>
+      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
+    `;
+    tr.querySelectorAll("input").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const k = inp.dataset.k;
+        p[k] = k === "name" ? inp.value : (parseFloat(inp.value) || 0);
+        save();
+        if (k !== "name") renderProducts();
+      });
+    });
+    tr.querySelector("[data-del]").addEventListener("click", () => {
+      state.products = state.products.filter(x => x.id !== p.id);
+      save(); renderProducts(); renderDecisions();
+    });
+    tbody.appendChild(tr);
+  });
+}
+document.getElementById("add-product").addEventListener("click", () => {
+  state.products.push({ id: uid(), name: "Nowy produkt", unitCost: 10, price: 25, demand: 50, maxProd: 500 });
+  save(); renderProducts(); renderDecisions();
+});
+
+// ----- Render: Machines -----
+function renderMachines() {
+  const tbody = document.querySelector("#tbl-machines tbody");
+  tbody.innerHTML = "";
+  if (!state.machines.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty">Brak maszyn</td></tr>`;
+    return;
+  }
+  state.machines.forEach(m => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="text" data-k="name" value="${escapeAttr(m.name)}"></td>
+      <td class="num"><input type="number" data-k="cost" value="${m.cost}" style="text-align:right"></td>
+      <td class="num"><input type="number" data-k="capacity" value="${m.capacity}" style="text-align:right"></td>
+      <td class="num"><input type="number" data-k="maintenance" value="${m.maintenance}" style="text-align:right"></td>
+      <td class="num"><input type="number" data-k="lifespan" value="${m.lifespan}" style="text-align:right"></td>
+      <td>
+        <select data-k="owned">
+          <option value="true" ${m.owned ? "selected" : ""}>Posiadana</option>
+          <option value="false" ${!m.owned ? "selected" : ""}>Planowana</option>
+        </select>
+      </td>
+      <td class="num"><input type="number" data-k="purchasedTurn" value="${m.purchasedTurn}" style="text-align:right"></td>
+      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
+    `;
+    tr.querySelectorAll("input,select").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const k = inp.dataset.k;
+        if (k === "name") m[k] = inp.value;
+        else if (k === "owned") m[k] = inp.value === "true";
+        else m[k] = parseFloat(inp.value) || 0;
+        save();
+      });
+    });
+    tr.querySelector("[data-del]").addEventListener("click", () => {
+      state.machines = state.machines.filter(x => x.id !== m.id);
+      save(); renderMachines(); renderDecisions();
+    });
+    tbody.appendChild(tr);
+  });
+}
+document.getElementById("add-machine").addEventListener("click", () => {
+  state.machines.push({ id: uid(), name: "Nowa maszyna", cost: 3000, capacity: 100, maintenance: 30, lifespan: 60, owned: false, purchasedTurn: state.cfg.turn });
+  save(); renderMachines(); renderDecisions();
+});
+
+// ----- Render: Ops -----
+function renderOps() {
+  document.getElementById("emp-count").value = state.employees.count;
+  document.getElementById("emp-cost").value = state.employees.cost;
+  document.getElementById("emp-prod").value = state.employees.productivity;
+  document.getElementById("mkt-spend").value = state.marketing.spend;
+  document.getElementById("mkt-ref").value = state.marketing.reference;
+  document.getElementById("mkt-max").value = state.marketing.maxBoost;
+}
+[["emp-count","count"],["emp-cost","cost"],["emp-prod","productivity"]].forEach(([id,k]) => {
+  document.getElementById(id).addEventListener("input", e => {
+    state.employees[k] = parseFloat(e.target.value) || 0; save();
+  });
+});
+[["mkt-spend","spend"],["mkt-ref","reference"],["mkt-max","maxBoost"]].forEach(([id,k]) => {
+  document.getElementById(id).addEventListener("input", e => {
+    state.marketing[k] = parseFloat(e.target.value) || 0; save();
+  });
+});
+
+// ----- Render: Decisions -----
+const DECISION_TYPES = [
+  { key: "kup_maszynę", label: "Kup maszynę", target: "machine", value: false },
+  { key: "zmień_cenę", label: "Zmień cenę", target: "product", value: true },
+  { key: "zmień_popyt", label: "Zmień popyt", target: "product", value: true },
+  { key: "zatrudnij", label: "Zatrudnij (±)", target: "none", value: true },
+  { key: "marketing", label: "Zmień marketing", target: "none", value: true },
+  { key: "kredyt", label: "Weź kredyt", target: "none", value: true },
+  { key: "spłata", label: "Spłata długu", target: "none", value: true },
+];
+
+function renderDecisions() {
+  const tbody = document.querySelector("#tbl-decisions tbody");
+  tbody.innerHTML = "";
+  if (!state.decisions.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">Brak zaplanowanych decyzji</td></tr>`;
+    return;
+  }
+  state.decisions.sort((a, b) => a.turn - b.turn);
+  state.decisions.forEach(d => {
+    const typeDef = DECISION_TYPES.find(t => t.key === d.type) || DECISION_TYPES[0];
+    let targetHtml = "—";
+    if (typeDef.target === "machine") {
+      targetHtml = `<select data-k="target">${state.machines.map(m => `<option value="${m.id}" ${m.id===d.target?"selected":""}>${escapeHtml(m.name)}</option>`).join("")}</select>`;
+    } else if (typeDef.target === "product") {
+      targetHtml = `<select data-k="target">${state.products.map(p => `<option value="${p.id}" ${p.id===d.target?"selected":""}>${escapeHtml(p.name)}</option>`).join("")}</select>`;
+    }
+    const valHtml = typeDef.value
+      ? `<input type="number" data-k="value" value="${d.value}" style="text-align:right">`
+      : `<span class="muted">—</span>`;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="num"><input type="number" data-k="turn" value="${d.turn}" style="text-align:right;width:80px"></td>
+      <td>
+        <select data-k="type">
+          ${DECISION_TYPES.map(t => `<option value="${t.key}" ${t.key===d.type?"selected":""}>${t.label}</option>`).join("")}
+        </select>
+      </td>
+      <td>${targetHtml}</td>
+      <td class="num">${valHtml}</td>
+      <td><input type="text" data-k="note" value="${escapeAttr(d.note || "")}" placeholder="opcjonalne notatki"></td>
+      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
+    `;
+    tr.querySelectorAll("input,select").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const k = inp.dataset.k;
+        if (k === "turn" || k === "value") d[k] = parseFloat(inp.value) || 0;
+        else d[k] = inp.value;
+        save();
+        if (k === "type") renderDecisions();
+      });
+    });
+    tr.querySelector("[data-del]").addEventListener("click", () => {
+      state.decisions = state.decisions.filter(x => x.id !== d.id);
+      save(); renderDecisions();
+    });
+    tbody.appendChild(tr);
+  });
+}
+document.getElementById("add-decision").addEventListener("click", () => {
+  state.decisions.push({
+    id: uid(),
+    turn: state.cfg.turn + 1,
+    type: "zmień_cenę",
+    target: state.products[0]?.id || null,
+    value: 0,
+    note: "",
+  });
+  save(); renderDecisions();
+});
+
+// ----- Forecast engine -----
+function simulate() {
+  const cfg = state.cfg;
+  const startTurn = cfg.turn;
+  const horizon = Math.max(1, Math.min(60, cfg.horizon | 0));
+  const tax = (cfg.tax || 0) / 100;
+  const rate = (cfg.rate || 0) / 100;
+
+  // Working copies
+  let cash = cfg.cash;
+  let debt = cfg.debt;
+  let products = state.products.map(p => ({...p}));
+  let machines = state.machines.map(m => ({...m}));
+  let employees = {...state.employees};
+  let marketing = {...state.marketing};
+  let fixedTotal = state.fixed.reduce((s,f) => s + (f.amount||0), 0);
+
+  const turns = [];
+  const perProductRows = [];
+
+  for (let i = 0; i < horizon; i++) {
+    const turn = startTurn + i;
+
+    // Apply decisions for this turn
+    const todays = state.decisions.filter(d => d.turn === turn);
+    let capex = 0;
+    for (const d of todays) {
+      switch (d.type) {
+        case "kup_maszynę": {
+          const m = machines.find(x => x.id === d.target);
+          if (m && !m.owned) {
+            m.owned = true;
+            m.purchasedTurn = turn;
+            capex += m.cost || 0;
+          }
+          break;
+        }
+        case "zmień_cenę": {
+          const p = products.find(x => x.id === d.target);
+          if (p) p.price = d.value;
+          break;
+        }
+        case "zmień_popyt": {
+          const p = products.find(x => x.id === d.target);
+          if (p) p.demand = d.value;
+          break;
+        }
+        case "zatrudnij":
+          employees.count = Math.max(0, employees.count + d.value);
+          break;
+        case "marketing":
+          marketing.spend = Math.max(0, d.value);
+          break;
+        case "kredyt":
+          cash += d.value;
+          debt += d.value;
+          break;
+        case "spłata":
+          cash -= d.value;
+          debt = Math.max(0, debt - d.value);
+          break;
+      }
+    }
+
+    // Active machines this turn (owned and within lifespan)
+    const activeMachines = machines.filter(m => m.owned && turn >= m.purchasedTurn && (m.lifespan ? (turn - m.purchasedTurn) < m.lifespan : true));
+    const totalCapacity = activeMachines.reduce((s,m) => s + (m.capacity||0), 0);
+    const maintenance = activeMachines.reduce((s,m) => s + (m.maintenance||0), 0);
+
+    // Marketing boost
+    let boost = 0;
+    if (marketing.maxBoost > 0 && marketing.reference > 0) {
+      boost = Math.min(marketing.maxBoost, marketing.maxBoost * (marketing.spend / marketing.reference));
+    }
+    const boostMul = 1 + boost / 100;
+
+    // Determine demand per product, then allocate machine capacity proportionally
+    const demands = products.map(p => ({
+      p,
+      effDemand: Math.max(0, (p.demand || 0) * boostMul),
+      cap: Math.max(0, p.maxProd || 0),
+    }));
+    const totalDemand = demands.reduce((s,d) => s + Math.min(d.effDemand, d.cap), 0);
+
+    // Labour capacity
+    const labourCap = employees.count * employees.productivity;
+
+    // Global limit = min(totalCapacity, labourCap, totalDemand)
+    const globalLimit = Math.min(totalCapacity || Infinity, labourCap || Infinity, totalDemand);
+    const ratio = totalDemand > 0 ? globalLimit / totalDemand : 0;
+
+    let revenue = 0;
+    let varCost = 0;
+    for (const d of demands) {
+      const raw = Math.min(d.effDemand, d.cap);
+      const sold = raw * ratio;
+      const r = sold * d.p.price;
+      const c = sold * d.p.unitCost;
+      revenue += r;
+      varCost += c;
+      perProductRows.push({
+        turn,
+        name: d.p.name,
+        demand: d.effDemand,
+        cap: Math.min(d.cap, raw),
+        sold,
+        revenue: r,
+        varCost: c,
+        margin: r - c,
+      });
+    }
+
+    const wages = employees.count * employees.cost;
+    const mktSpend = marketing.spend;
+    const interest = debt * rate;
+
+    const gross = revenue - varCost - wages - mktSpend - maintenance - fixedTotal - interest;
+    const taxDue = gross > 0 ? gross * tax : 0;
+    const net = gross - taxDue;
+    const cashFlow = net - capex;
+    cash += cashFlow;
+
+    turns.push({
+      turn, revenue, varCost, wages, mktSpend, maintenance, fixedTotal, interest, capex, tax: taxDue, net, cashFlow, cash, debt,
+      production: globalLimit,
+      capacity: totalCapacity, labourCap,
+    });
+  }
+
+  return { turns, perProductRows };
+}
+
+function renderForecast() {
+  const sim = simulate();
+  const tbody = document.querySelector("#tbl-forecast tbody");
+  tbody.innerHTML = "";
+  if (!sim.turns.length) {
+    tbody.innerHTML = `<tr><td colspan="15" class="empty">Brak danych do prognozy</td></tr>`;
+  } else {
+    const maxCash = Math.max(1, ...sim.turns.map(t => Math.abs(t.cash)));
+    sim.turns.forEach(t => {
+      const tr = document.createElement("tr");
+      const cashWidth = Math.min(100, (Math.abs(t.cash) / maxCash) * 100);
+      tr.innerHTML = `
+        <td class="num">${t.turn}</td>
+        <td class="num">${fmt(t.revenue)}</td>
+        <td class="num">${fmt(t.varCost)}</td>
+        <td class="num">${fmt(t.wages)}</td>
+        <td class="num">${fmt(t.mktSpend)}</td>
+        <td class="num">${fmt(t.maintenance)}</td>
+        <td class="num">${fmt(t.fixedTotal)}</td>
+        <td class="num">${fmt(t.interest)}</td>
+        <td class="num ${t.capex > 0 ? "warn" : ""}">${fmt(t.capex)}</td>
+        <td class="num">${fmt(t.tax)}</td>
+        <td class="num ${t.net >= 0 ? "good" : "bad"}">${fmt(t.net)}</td>
+        <td class="num ${t.cashFlow >= 0 ? "good" : "bad"}">${fmt(t.cashFlow)}</td>
+        <td class="num ${t.cash >= 0 ? "good" : "bad"}"><strong>${fmt(t.cash)}</strong></td>
+        <td class="num">${fmt(t.debt)}</td>
+        <td><div class="bar ${t.cash >= 0 ? "pos" : "neg"}"><span style="width:${cashWidth}%"></span></div></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // KPI row
+  const kpi = document.getElementById("kpi-row");
+  if (sim.turns.length) {
+    const totalRev = sim.turns.reduce((s,t) => s + t.revenue, 0);
+    const totalNet = sim.turns.reduce((s,t) => s + t.net, 0);
+    const totalCF = sim.turns.reduce((s,t) => s + t.cashFlow, 0);
+    const endCash = sim.turns[sim.turns.length-1].cash;
+    const endDebt = sim.turns[sim.turns.length-1].debt;
+    const minCash = Math.min(...sim.turns.map(t => t.cash));
+    const minCashTurn = sim.turns.find(t => t.cash === minCash);
+    const avgMargin = totalRev > 0 ? totalNet / totalRev : 0;
+    const breakEvenTurn = sim.turns.find(t => t.net > 0);
+    kpi.innerHTML = `
+      <div class="kpi"><div class="label">Łączny przychód</div><div class="value">${fmt(totalRev)}</div><div class="sub">${sim.turns.length} tur</div></div>
+      <div class="kpi"><div class="label">Łączny zysk netto</div><div class="value ${totalNet>=0?"good":"bad"}">${fmt(totalNet)}</div><div class="sub">marża netto ${pct(avgMargin)}</div></div>
+      <div class="kpi"><div class="label">Suma cash flow</div><div class="value ${totalCF>=0?"good":"bad"}">${fmt(totalCF)}</div><div class="sub">w okresie prognozy</div></div>
+      <div class="kpi"><div class="label">Gotówka na koniec</div><div class="value ${endCash>=0?"good":"bad"}">${fmt(endCash)}</div><div class="sub">tura ${sim.turns[sim.turns.length-1].turn}</div></div>
+      <div class="kpi"><div class="label">Minimum gotówki</div><div class="value ${minCash>=0?"good":"bad"}">${fmt(minCash)}</div><div class="sub">tura ${minCashTurn?.turn ?? "—"}</div></div>
+      <div class="kpi"><div class="label">Dług końcowy</div><div class="value ${endDebt>0?"warn":""}">${fmt(endDebt)}</div><div class="sub">stopa ${state.cfg.rate}%/tura</div></div>
+      <div class="kpi"><div class="label">Pierwsza tura z zyskiem</div><div class="value">${breakEvenTurn ? breakEvenTurn.turn : "—"}</div><div class="sub">próg rentowności</div></div>
+    `;
+  } else {
+    kpi.innerHTML = "";
+  }
+
+  // Per-product table
+  const pp = document.querySelector("#tbl-fore-products tbody");
+  pp.innerHTML = "";
+  if (!sim.perProductRows.length) {
+    pp.innerHTML = `<tr><td colspan="8" class="empty">Brak danych</td></tr>`;
+  } else {
+    sim.perProductRows.forEach(r => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="num">${r.turn}</td>
+        <td>${escapeHtml(r.name)}</td>
+        <td class="num">${fmt(r.demand, 1)}</td>
+        <td class="num">${fmt(r.cap, 1)}</td>
+        <td class="num">${fmt(r.sold, 1)}</td>
+        <td class="num">${fmt(r.revenue)}</td>
+        <td class="num">${fmt(r.varCost)}</td>
+        <td class="num ${r.margin>=0?"good":"bad"}">${fmt(r.margin)}</td>
+      `;
+      pp.appendChild(tr);
+    });
+  }
+}
+
+// ----- Export / Import -----
+const ioPanel = document.getElementById("io-panel");
+document.getElementById("btnExport").addEventListener("click", () => {
+  document.getElementById("io-title").textContent = "Eksport JSON — skopiuj treść poniżej";
+  document.getElementById("io-area").value = JSON.stringify(state, null, 2);
+  ioPanel.style.display = "block";
+  ioPanel.scrollIntoView({ behavior: "smooth" });
+});
+document.getElementById("btnImport").addEventListener("click", () => {
+  document.getElementById("io-title").textContent = "Import JSON — wklej i kliknij 'Zastosuj import'";
+  document.getElementById("io-area").value = "";
+  ioPanel.style.display = "block";
+  ioPanel.scrollIntoView({ behavior: "smooth" });
+});
+document.getElementById("io-apply").addEventListener("click", () => {
+  try {
+    const parsed = JSON.parse(document.getElementById("io-area").value);
+    state = parsed;
+    save();
+    renderAll();
+    ioPanel.style.display = "none";
+  } catch (e) {
+    alert("Niepoprawny JSON: " + e.message);
+  }
+});
+document.getElementById("io-close").addEventListener("click", () => {
+  ioPanel.style.display = "none";
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  if (confirm("Zresetować wszystkie dane?")) {
+    state = defaultState();
+    save();
+    renderAll();
+  }
+});
+
+// ----- helpers -----
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+function escapeAttr(s) { return escapeHtml(s); }
+
+// ----- Init -----
+function renderAll() {
+  renderConfig();
+  renderProducts();
+  renderMachines();
+  renderOps();
+  renderDecisions();
+  renderForecast();
+}
+renderAll();
+
+</script>
+</body>
+</html>
