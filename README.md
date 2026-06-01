@@ -23,6 +23,7 @@ w przeglądarce (`localStorage`); dostępny jest też eksport/import stanu w for
 | **Finanse** | Bilans rundy: przychody − koszty (zasoby, wynagrodzenia z +19% ZUS dla UoP, magazyn, reklama, biuro, bank...). Narastające saldo przez 12 rund. |
 | **Utracona sprzedaż** | Realny popyt vs prognoza i diagnoza wąskiego gardła: zabrakło pracownika / sprzętu / którego konkretnie zasobu. |
 | **Dostawcy (cennik)** | W pełni edytowalna tabela cen 6 dostawców × 9 zasobów × 3 poziomy jakości. |
+| **Import / Pliki** | Wczytywanie cenników dostawców i stanów magazynowych z plików **.xlsx / .xls / .csv** (przeciągnij-i-upuść). Auto-wykrywanie kolumn i nazw zasobów + ręczne mapowanie, podgląd arkusza do analizy. Dane trafiają do cennika i magazynu. |
 | **Historia rund** | Zatwierdzanie rund, wykres salda, eksport podsumowania. |
 
 ## Wbudowane zasady gry
@@ -61,3 +62,8 @@ dlatego:
 Wszystkie te wartości można poprawić bezpośrednio w aplikacji (zakładka **Dostawcy** oraz pola
 rbh w zakładce **Oferta**). Po wpisaniu dokładnych cen z plików gry optymalizator natychmiast
 je uwzględni. Żadna cena nie jest zgadywana — pola edytowalne są oznaczone.
+
+**Najszybszy sposób uzupełnienia danych:** w zakładce **Import / Pliki** wgraj oryginalne
+pliki `Dostawca*.xlsx` — aplikacja automatycznie rozpozna zasoby i kolumny cen (3 poziomy
+jakości) i wczyta cennik wybranego dostawcy. Tak samo można zaimportować stany magazynowe.
+Import wymaga jednorazowego dostępu do internetu (biblioteka odczytu XLSX ładowana z CDN).

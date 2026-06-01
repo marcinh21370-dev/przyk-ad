@@ -47,7 +47,7 @@
   </div>
 </div>
 
-<script type="text/babel" data-presets="env,react">
+<script type="text/babel" data-presets="react">
 const { useState, useMemo, useEffect, useRef, Fragment } = React;
 
 /* ============================================================================
@@ -503,6 +503,113 @@ function computeLostSales(state, offer, resources, equipment) {
 }
 
 /* ============================================================================
+   IMPORT PLIKÓW (XLSX / CSV) — wczytywanie cenników i danych magazynowych
+   ========================================================================== */
+let _xlsxPromise = null;
+function loadXLSX() {
+  if (typeof window !== 'undefined' && window.XLSX) return Promise.resolve(window.XLSX);
+  if (_xlsxPromise) return _xlsxPromise;
+  _xlsxPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js';
+    s.async = true;
+    s.onload = () => resolve(window.XLSX);
+    s.onerror = () => { _xlsxPromise = null; reject(new Error('Nie udało się załadować biblioteki XLSX (sprawdź połączenie z internetem).')); };
+    document.head.appendChild(s);
+  });
+  return _xlsxPromise;
+}
+
+const DIACRITICS = new RegExp('[\\u0300-\\u036f]', 'g');
+const deburr = (s) => String(s == null ? '' : s).normalize('NFD').replace(DIACRITICS, '');
+const normTxt = (s) => deburr(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Słowa kluczowe do dopasowania nazw zasobów z dowolnego układu pliku
+const RES_KEYWORDS = {
+  lic_osob:   ['licencja osob', 'przewoz osob', 'krajowy przewoz osob', 'krajowa osob', 'osob', 'pasazer'],
+  lic_rzeczy: ['licencja rzeczy', 'przewoz rzeczy', 'krajowy przewoz rzeczy', 'rzeczy', 'towar', 'ladunk'],
+  lic_transp: ['licencja transportowa', 'transportowa'],
+  monitoring: ['monitoring', 'oprogramowanie monitoring', 'oprogramowanie', 'sledzenie'],
+  oc:         ['ubezpieczenie oc', 'oc', 'ubezpieczenie', 'ubezp'],
+  gielda:     ['gield', 'abonament gield', 'abonament', 'roczny abonament'],
+  paliwo:     ['paliwo', 'diesel', 'olej napedowy', 'karta paliwo'],
+  przeglad:   ['przeglad serwisowy', 'przeglad', 'serwis'],
+  punkty:     ['punkty poboru', 'punkty poboru oplat', 'poboru oplat', 'punkty', 'myto', 'oplat drog'],
+};
+
+function matchResource(text) {
+  const t = normTxt(text);
+  if (!t) return null;
+  let best = null, bestScore = 0;
+  RES_IDS.forEach((rid) => {
+    let score = 0;
+    RES_KEYWORDS[rid].forEach((kw) => { if (t.includes(kw)) score += kw.split(' ').length; });
+    if (t.includes(normTxt(RESOURCES[rid].name))) score += 6;
+    if (score > bestScore) { bestScore = score; best = rid; }
+  });
+  return bestScore >= 1 ? best : null;
+}
+function matchSupplier(text) {
+  const t = normTxt(text);
+  if (!t) return null;
+  return SUPPLIERS.find((s) => t.includes(normTxt(s))) || null;
+}
+function looksNumeric(v) {
+  if (typeof v === 'number') return isFinite(v);
+  if (typeof v === 'string') { const c = v.replace(/\s/g, '').replace(',', '.').replace(/[^\d.\-]/g, ''); return c !== '' && c !== '-' && isFinite(Number(c)); }
+  return false;
+}
+function toNum(v) {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string') { const c = v.replace(/\s/g, '').replace(',', '.').replace(/[^\d.\-]/g, ''); const n = Number(c); return isFinite(n) ? n : 0; }
+  return 0;
+}
+async function parseWorkbookFile(file) {
+  const XLSX = await loadXLSX();
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const sheets = wb.SheetNames.map((name) => ({
+    name,
+    rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' }),
+  }));
+  return { id: uid(), fileName: file.name, sheets };
+}
+function colCount(rows) { return rows.reduce((m, r) => Math.max(m, (r || []).length), 0); }
+const colLetter = (i) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+
+function detectNameColumn(rows) {
+  const cols = colCount(rows);
+  let best = 0, bestHits = -1;
+  for (let c = 0; c < cols; c++) {
+    let hits = 0;
+    rows.forEach((r) => { if (r && matchResource(r[c])) hits++; });
+    if (hits > bestHits) { bestHits = hits; best = c; }
+  }
+  return best;
+}
+function detectNumericColumns(rows, exclude) {
+  const cols = colCount(rows);
+  const out = [];
+  for (let c = 0; c < cols; c++) {
+    if (c === exclude) continue;
+    let numCount = 0, total = 0;
+    rows.forEach((r) => { const v = r ? r[c] : ''; if (v !== '' && v != null) { total++; if (looksNumeric(v)) numCount++; } });
+    if (total > 0 && numCount / total > 0.5) out.push(c);
+  }
+  return out;
+}
+function detectColByKeywords(rows, keywords) {
+  const cols = colCount(rows);
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < Math.min(rows.length, 6); r++) {
+      const t = normTxt(rows[r] ? rows[r][c] : '');
+      if (t && keywords.some((k) => t.includes(k))) return c;
+    }
+  }
+  return -1;
+}
+
+/* ============================================================================
    KOMPONENTY UI (drobne, współdzielone)
    ========================================================================== */
 function Panel({ title, hint, right, children, id }) {
@@ -946,7 +1053,7 @@ function TabZasoby({ state, update, D }) {
 /* ============================================================================
    ZAKŁADKA: MAGAZYN
    ========================================================================== */
-function TabMagazyn({ state, update, D }) {
+function TabMagazyn({ state, update, D, goto }) {
   const { resources, storage } = D;
 
   const addFromBasket = () => update((n) => {
@@ -962,7 +1069,8 @@ function TabMagazyn({ state, update, D }) {
       <Panel title="Stany magazynowe"
         hint="Rejestr niewykorzystanych zasobów. Wpisz ile kupiono i ile zużyto — aplikacja policzy pozostałość, koszt magazynowania (50 zł/dostawca) oraz alternatywę zwrotu (10% wartości) i zarekomenduje tańszą opcję."
         right={
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            <button onClick={() => goto && goto('import')} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">📂 Importuj z pliku</button>
             <button onClick={addFromBasket} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium">+ Wczytaj z koszyka</button>
             <button onClick={() => update((n) => { n.inventory.push({ id: uid(), rid: 'paliwo', supplier: SUPPLIERS[0], qty: 0, unitValue: 0, bought: 0, used: 0 }); })}
               className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">+ Pozycja ręcznie</button>
@@ -1239,12 +1347,13 @@ function TabUtrata({ state, update, D }) {
 /* ============================================================================
    ZAKŁADKA: DOSTAWCY (cennik – edytowalny)
    ========================================================================== */
-function TabDostawcy({ state, update }) {
+function TabDostawcy({ state, update, goto }) {
   const [q, setQ] = useState(state.quality.resourceDefault);
   return (
     <div>
       <Panel title="Cennik dostawców — edytowalny"
-        hint="Tabela cen zasobów (per jednostka sprzedaży) dla wszystkich 6 dostawców i wybranej jakości. Najtańszy w każdym wierszu jest podświetlony i to on jest wybierany przez optymalizator.">
+        hint="Tabela cen zasobów (per jednostka sprzedaży) dla wszystkich 6 dostawców i wybranej jakości. Najtańszy w każdym wierszu jest podświetlony i to on jest wybierany przez optymalizator."
+        right={<button onClick={() => goto && goto('import')} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium">📂 Importuj z pliku</button>}>
         <div className="flex items-center gap-3 flex-wrap mb-4">
           <span className="text-sm text-slate-300">Pokaż ceny dla jakości:</span>
           <QualityPicker value={q} onChange={setQ} />
@@ -1423,6 +1532,304 @@ function SaldoChart({ history, start }) {
 }
 
 /* ============================================================================
+   ZAKŁADKA: IMPORT / PLIKI  (wczytywanie cenników i magazynu z XLSX/CSV)
+   ========================================================================== */
+function colSample(rows, c) {
+  for (let r = 0; r < rows.length; r++) { const v = rows[r] ? rows[r][c] : ''; if (v !== '' && v != null) return String(v).slice(0, 20); }
+  return '';
+}
+function ColSelect({ rows, value, onChange, allowNone, label }) {
+  const cols = colCount(rows);
+  return (
+    <Field label={label}>
+      <Select value={String(value)} onChange={(v) => onChange(Number(v))} className="!py-1.5 text-xs">
+        {allowNone && <option value="-1">— brak —</option>}
+        {Array.from({ length: cols }).map((_, c) => <option key={c} value={c}>{colLetter(c)} · {colSample(rows, c) || '(puste)'}</option>)}
+      </Select>
+    </Field>
+  );
+}
+
+function Dropzone({ onFiles, busy }) {
+  const inputRef = useRef(null);
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const fl = e.dataTransfer && e.dataTransfer.files; if (fl && fl.length) onFiles(fl); }}
+      className={'border-2 border-dashed rounded-xl p-6 text-center transition-colors ' + (over ? 'border-sky-500 bg-sky-500/5' : 'border-slate-700 bg-slate-900/40')}
+    >
+      <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" multiple className="hidden"
+        onChange={(e) => { if (e.target.files && e.target.files.length) onFiles(e.target.files); e.target.value = ''; }} />
+      <div className="text-3xl mb-2">📂</div>
+      <div className="text-sm text-slate-300">Przeciągnij i upuść pliki <b>.xlsx / .xls / .csv</b> lub wybierz ręcznie</div>
+      <div className="text-xs text-slate-500 mt-1">np. Dostawca_Bis.xlsx, cenniki dostawców, stany magazynowe</div>
+      <button onClick={() => inputRef.current && inputRef.current.click()} disabled={busy}
+        className="mt-3 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-sm font-medium">
+        {busy ? 'Wczytywanie…' : 'Wybierz pliki'}
+      </button>
+    </div>
+  );
+}
+
+function CennikImport({ rows, fileName, state, update, goto }) {
+  const [supplier, setSupplier] = useState(() => matchSupplier(fileName) || SUPPLIERS[0]);
+  const [nameCol, setNameCol] = useState(0);
+  const [qCols, setQCols] = useState([1, 2, 3]);
+  const [applied, setApplied] = useState(null);
+
+  const auto = () => {
+    const nc = detectNameColumn(rows);
+    const nums = detectNumericColumns(rows, nc);
+    setNameCol(nc);
+    setQCols([nums[0] != null ? nums[0] : nc + 1, nums[1] != null ? nums[1] : nc + 2, nums[2] != null ? nums[2] : nc + 3]);
+    const sup = matchSupplier(fileName); if (sup) setSupplier(sup);
+  };
+  useEffect(() => { auto(); setApplied(null); }, [rows, fileName]);
+
+  const preview = useMemo(() => {
+    const out = [];
+    rows.forEach((r, i) => {
+      if (!r) return;
+      const rid = matchResource(r[nameCol]);
+      if (!rid) return;
+      out.push({ i, rid, raw: String(r[nameCol]), prices: qCols.map((c) => toNum(r[c])) });
+    });
+    return out;
+  }, [rows, nameCol, qCols]);
+
+  const matchedRids = new Set(preview.map((p) => p.rid));
+  const missing = RES_IDS.filter((r) => !matchedRids.has(r));
+
+  const apply = () => {
+    update((n) => {
+      if (!n.supplierPrices[supplier]) n.supplierPrices[supplier] = {};
+      preview.forEach((p) => {
+        const cur = (n.supplierPrices[supplier][p.rid] || RESOURCES[p.rid].ref).slice();
+        p.prices.forEach((pr, qi) => { if (pr > 0) cur[qi] = pr; });
+        n.supplierPrices[supplier][p.rid] = cur;
+      });
+    });
+    setApplied(preview.length);
+  };
+
+  return (
+    <div>
+      <p className="text-xs text-slate-400 mb-3">Dopasuj kolumny pliku do struktury cennika (nazwa zasobu + ceny dla 3 poziomów jakości). Dopasowanie jest wykrywane automatycznie — popraw w razie potrzeby.</p>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+        <Field label="Dostawca (cel)">
+          <Select value={supplier} onChange={setSupplier} className="!py-1.5 text-xs">{SUPPLIERS.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
+        </Field>
+        <ColSelect rows={rows} value={nameCol} onChange={setNameCol} label="Kolumna: nazwa zasobu" />
+        <ColSelect rows={rows} value={qCols[0]} onChange={(v) => setQCols([v, qCols[1], qCols[2]])} label="Cena ★ (niska)" />
+        <ColSelect rows={rows} value={qCols[1]} onChange={(v) => setQCols([qCols[0], v, qCols[2]])} label="Cena ★★ (średnia)" />
+        <ColSelect rows={rows} value={qCols[2]} onChange={(v) => setQCols([qCols[0], qCols[1], v])} label="Cena ★★★ (wysoka)" />
+      </div>
+      <div className="flex items-center gap-3 mb-3">
+        <button onClick={auto} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Wykryj automatycznie</button>
+        <button onClick={apply} disabled={preview.length === 0} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-medium">Zastosuj do cennika ({preview.length})</button>
+        {applied != null && <span className="text-xs text-emerald-300">✓ Zapisano {applied} pozycji dla „{supplier}". <button onClick={() => goto && goto('dostawcy')} className="underline">Zobacz cennik</button></span>}
+      </div>
+
+      <div className="overflow-x-auto border border-slate-800 rounded-lg">
+        <table className="w-full text-sm">
+          <thead><tr className="border-b border-slate-800"><Th>Wiersz</Th><Th>Tekst z pliku</Th><Th>Rozpoznany zasób</Th><Th num>★</Th><Th num>★★</Th><Th num>★★★</Th></tr></thead>
+          <tbody>
+            {preview.length === 0 && <tr><Td className="text-slate-500 italic py-4">Nie rozpoznano żadnego zasobu w kolumnie nazw. Zmień „Kolumna: nazwa zasobu".</Td></tr>}
+            {preview.map((p) => (
+              <tr key={p.i} className="border-b border-slate-800/50">
+                <Td className="text-slate-500 text-xs">{p.i + 1}</Td>
+                <Td className="text-slate-400 text-xs">{p.raw}</Td>
+                <Td className="text-slate-200">{RESOURCES[p.rid].name}</Td>
+                {p.prices.map((pr, qi) => <Td key={qi} num className={pr > 0 ? 'text-emerald-300' : 'text-slate-600'}>{pr > 0 ? n0(pr) : '—'}</Td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {missing.length > 0 && preview.length > 0 && (
+        <div className="text-xs text-amber-400 mt-2">Nie znaleziono w pliku: {missing.map((r) => RESOURCES[r].name).join(', ')}. Te ceny pozostaną bez zmian.</div>
+      )}
+    </div>
+  );
+}
+
+function MagazynImport({ rows, update, goto }) {
+  const [map, setMap] = useState({ res: 0, sup: -1, bought: -1, used: -1, val: -1, defSupplier: SUPPLIERS[0] });
+  const [applied, setApplied] = useState(null);
+
+  useEffect(() => {
+    const res = detectNameColumn(rows);
+    const nums = detectNumericColumns(rows, res);
+    const k = (kws, fb) => { const c = detectColByKeywords(rows, kws); return c >= 0 ? c : fb; };
+    setMap({
+      res,
+      sup: detectColByKeywords(rows, ['dostawca', 'supplier', 'sprzedawca', 'firma']),
+      bought: k(['kupion', 'zakup', 'bought', 'przyjet', 'dostaw', 'ilosc'], nums[0] != null ? nums[0] : -1),
+      used: k(['zuzyt', 'wykorzyst', 'used', 'rozchod', 'wydan'], nums[1] != null ? nums[1] : -1),
+      val: k(['wartosc', 'cena', 'price', 'jednostk', 'koszt'], nums[2] != null ? nums[2] : -1),
+      defSupplier: SUPPLIERS[0],
+    });
+    setApplied(null);
+  }, [rows]);
+
+  const set = (k, v) => setMap((m) => ({ ...m, [k]: v }));
+
+  const preview = useMemo(() => {
+    const out = [];
+    rows.forEach((r) => {
+      if (!r) return;
+      const rid = matchResource(r[map.res]);
+      if (!rid) return;
+      const bought = map.bought >= 0 ? toNum(r[map.bought]) : 0;
+      const used = map.used >= 0 ? toNum(r[map.used]) : 0;
+      const val = map.val >= 0 ? toNum(r[map.val]) : 0;
+      const sup = (map.sup >= 0 && matchSupplier(r[map.sup])) || map.defSupplier;
+      out.push({ rid, raw: String(r[map.res]), supplier: sup, bought, used, val, left: Math.max(0, bought - used) });
+    });
+    return out;
+  }, [rows, map]);
+
+  const apply = () => {
+    update((n) => { preview.forEach((p) => { n.inventory.push({ id: uid(), rid: p.rid, supplier: p.supplier, bought: p.bought, used: p.used, qty: p.left, unitValue: p.val }); }); });
+    setApplied(preview.length);
+  };
+
+  return (
+    <div>
+      <p className="text-xs text-slate-400 mb-3">Dopasuj kolumny pliku do pól magazynu. Wiersze z rozpoznanym zasobem zostaną dodane do magazynu (pozostało = kupiono − zużyto).</p>
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+        <ColSelect rows={rows} value={map.res} onChange={(v) => set('res', v)} label="Nazwa zasobu" />
+        <ColSelect rows={rows} value={map.sup} onChange={(v) => set('sup', v)} allowNone label="Dostawca (opcj.)" />
+        <ColSelect rows={rows} value={map.bought} onChange={(v) => set('bought', v)} allowNone label="Kupiono" />
+        <ColSelect rows={rows} value={map.used} onChange={(v) => set('used', v)} allowNone label="Zużyto" />
+        <ColSelect rows={rows} value={map.val} onChange={(v) => set('val', v)} allowNone label="Wartość jedn." />
+        <Field label="Dostawca domyślny">
+          <Select value={map.defSupplier} onChange={(v) => set('defSupplier', v)} className="!py-1.5 text-xs">{SUPPLIERS.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
+        </Field>
+      </div>
+      <div className="flex items-center gap-3 mb-3">
+        <button onClick={apply} disabled={preview.length === 0} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-medium">Dodaj do magazynu ({preview.length})</button>
+        {applied != null && <span className="text-xs text-emerald-300">✓ Dodano {applied} pozycji. <button onClick={() => goto && goto('magazyn')} className="underline">Zobacz magazyn</button></span>}
+      </div>
+      <div className="overflow-x-auto border border-slate-800 rounded-lg">
+        <table className="w-full text-sm">
+          <thead><tr className="border-b border-slate-800"><Th>Zasób</Th><Th>Dostawca</Th><Th num>Kupiono</Th><Th num>Zużyto</Th><Th num>Pozostało</Th><Th num>Wartość jedn.</Th></tr></thead>
+          <tbody>
+            {preview.length === 0 && <tr><Td className="text-slate-500 italic py-4">Nie rozpoznano żadnego zasobu. Zmień kolumnę „Nazwa zasobu".</Td></tr>}
+            {preview.map((p, i) => (
+              <tr key={i} className="border-b border-slate-800/50">
+                <Td className="text-slate-200">{RESOURCES[p.rid].name}</Td>
+                <Td>{p.supplier}</Td>
+                <Td num>{n0(p.bought)}</Td><Td num>{n0(p.used)}</Td>
+                <Td num className="text-sky-300 font-medium">{n0(p.left)}</Td>
+                <Td num>{p.val > 0 ? pln(p.val) : '—'}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function RawPreview({ rows }) {
+  const cols = colCount(rows);
+  const nameCol = useMemo(() => detectNameColumn(rows), [rows]);
+  const matched = useMemo(() => rows.reduce((a, r) => a + (r && matchResource(r[nameCol]) ? 1 : 0), 0), [rows, nameCol]);
+  const shown = rows.slice(0, 80);
+  return (
+    <div>
+      <div className="text-xs text-slate-400 mb-2">{rows.length} wierszy × {cols} kolumn. Rozpoznane pozycje zasobów: <b className="text-emerald-300">{matched}</b> (kolumna {colLetter(nameCol)}).{rows.length > 80 ? ' Pokazano pierwszych 80 wierszy.' : ''}</div>
+      <div className="overflow-auto max-h-[460px] border border-slate-800 rounded-lg">
+        <table className="text-xs tnum">
+          <thead className="sticky top-0 bg-slate-900"><tr><th className="px-2 py-1 text-slate-500 border-b border-slate-800">#</th>{Array.from({ length: cols }).map((_, c) => <th key={c} className={'px-2 py-1 border-b border-slate-800 text-left ' + (c === nameCol ? 'text-emerald-400' : 'text-slate-500')}>{colLetter(c)}</th>)}</tr></thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={i} className="hover:bg-slate-800/30">
+                <td className="px-2 py-1 text-slate-600 border-b border-slate-800/40">{i + 1}</td>
+                {Array.from({ length: cols }).map((_, c) => <td key={c} className={'px-2 py-1 border-b border-slate-800/40 whitespace-nowrap ' + (c === nameCol ? 'text-slate-200' : 'text-slate-400')}>{String(r && r[c] != null ? r[c] : '')}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TabImport({ files, setFiles, state, update, goto }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [sel, setSel] = useState({ fileId: null, sheet: 0 });
+  const [mode, setMode] = useState('cennik');
+
+  const onFiles = async (list) => {
+    setErr(''); setBusy(true);
+    const parsed = [];
+    for (const f of Array.from(list)) {
+      try { parsed.push(await parseWorkbookFile(f)); }
+      catch (e) { setErr('Błąd pliku „' + f.name + '": ' + e.message); }
+    }
+    setBusy(false);
+    if (parsed.length) { setFiles((prev) => [...prev, ...parsed]); setSel({ fileId: parsed[0].id, sheet: 0 }); }
+  };
+
+  const file = files.find((f) => f.id === sel.fileId) || files[0] || null;
+  useEffect(() => { if (!files.find((f) => f.id === sel.fileId) && files.length) setSel({ fileId: files[0].id, sheet: 0 }); }, [files]);
+  const sheet = file ? (file.sheets[sel.sheet] || file.sheets[0]) : null;
+  const rows = sheet ? sheet.rows : [];
+
+  return (
+    <div>
+      <Panel title="Wczytywanie plików (XLSX / CSV)"
+        hint="Wgraj cenniki dostawców lub stany magazynowe. Dane zaimportowane z pliku zapisują się w aplikacji; same pliki nie są zapisywane (pozostają tylko w bieżącej sesji).">
+        <Dropzone onFiles={onFiles} busy={busy} />
+        {err && <div className="text-red-400 text-xs mt-3 bg-red-500/10 border border-red-500/30 rounded-lg p-2">{err}</div>}
+        {files.length > 0 && (
+          <div className="mt-4 space-y-2">
+            {files.map((f) => (
+              <div key={f.id} className={'flex items-center justify-between rounded-lg px-3 py-2 text-sm border ' + (file && file.id === f.id ? 'bg-sky-500/5 border-sky-500/30' : 'bg-slate-800/40 border-slate-700')}>
+                <div className="min-w-0">
+                  <span className="text-slate-200">📄 {f.fileName}</span>
+                  <span className="text-xs text-slate-500 ml-2">{f.sheets.length} ark. · {(f.sheets[0] && f.sheets[0].rows.length) || 0} wierszy</span>
+                  {matchSupplier(f.fileName) && <span className="ml-2"><Badge tone="sky">{matchSupplier(f.fileName)}</Badge></span>}
+                </div>
+                <div className="flex gap-3 shrink-0">
+                  <button onClick={() => setSel({ fileId: f.id, sheet: 0 })} className={'text-xs ' + (file && file.id === f.id ? 'text-sky-300' : 'text-slate-400 hover:text-slate-200')}>{file && file.id === f.id ? '● wybrany' : 'wybierz'}</button>
+                  <button onClick={() => setFiles((prev) => prev.filter((x) => x.id !== f.id))} className="text-xs text-red-400 hover:text-red-300">usuń</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      {file && (
+        <Panel title={'Plik: ' + file.fileName}
+          right={file.sheets.length > 1 && (
+            <div className="w-48"><Select value={String(sel.sheet)} onChange={(v) => setSel((s) => ({ ...s, sheet: Number(v) }))} className="!py-1.5 text-xs">
+              {file.sheets.map((sh, i) => <option key={i} value={i}>{sh.name} ({sh.rows.length} w.)</option>)}
+            </Select></div>
+          )}>
+          <div className="flex gap-1 border-b border-slate-800 mb-4 -mt-1">
+            {[['cennik', 'Import: cennik dostawcy'], ['magazyn', 'Import: magazyn'], ['preview', 'Podgląd / analiza']].map(([m, l]) => (
+              <button key={m} onClick={() => setMode(m)} className={'px-3 py-2 text-sm border-b-2 ' + (mode === m ? 'border-sky-500 text-sky-300 font-medium' : 'border-transparent text-slate-400 hover:text-slate-200')}>{l}</button>
+            ))}
+          </div>
+          {mode === 'cennik' && <CennikImport rows={rows} fileName={file.fileName} state={state} update={update} goto={goto} />}
+          {mode === 'magazyn' && <MagazynImport rows={rows} update={update} goto={goto} />}
+          {mode === 'preview' && <RawPreview rows={rows} />}
+        </Panel>
+      )}
+
+      {files.length === 0 && <Panel><Empty>Brak wczytanych plików. Wgraj plik powyżej, aby zaimportować cennik dostawcy lub stany magazynowe.</Empty></Panel>}
+    </div>
+  );
+}
+
+/* ============================================================================
    IMPORT / EKSPORT
    ========================================================================== */
 function IOModal({ state, setState, onClose }) {
@@ -1460,6 +1867,7 @@ const TABS = [
   ['finanse', 'Finanse'],
   ['utrata', 'Utracona sprzedaż'],
   ['dostawcy', 'Dostawcy (cennik)'],
+  ['import', 'Import / Pliki'],
   ['historia', 'Historia rund'],
 ];
 
@@ -1467,6 +1875,7 @@ function App() {
   const [state, setState] = useState(loadState);
   const [tab, setTab] = useState('pulpit');
   const [io, setIo] = useState(false);
+  const [files, setFiles] = useState([]); // wczytane pliki (sesyjne, nie zapisywane)
 
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }, [state]);
 
@@ -1484,7 +1893,7 @@ function App() {
     return { offer, resources, equipment, wages, storage, finance, lost };
   }, [state]);
 
-  const tabProps = { state, update, setState, D, goto: setTab };
+  const tabProps = { state, update, setState, D, goto: setTab, files, setFiles };
 
   return (
     <div className="min-h-screen">
@@ -1530,6 +1939,7 @@ function App() {
         {tab === 'finanse' && <TabFinanse {...tabProps} />}
         {tab === 'utrata' && <TabUtrata {...tabProps} />}
         {tab === 'dostawcy' && <TabDostawcy {...tabProps} />}
+        {tab === 'import' && <TabImport {...tabProps} />}
         {tab === 'historia' && <TabHistoria {...tabProps} />}
 
         <footer className="text-center text-xs text-slate-600 py-6 mt-4 border-t border-slate-800">
