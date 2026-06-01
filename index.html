@@ -1,958 +1,1548 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Revas — Kalkulator pomocniczy</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>REVAS · Centrum dowodzenia (TSL)</title>
+<meta name="description" content="Narzędzie wspomagające prowadzenie symulacji biznesowej REVAS — branża transportowa (TSL)." />
+
+<!-- React + Tailwind + Babel (CDN). Wymagany dostęp do internetu przy pierwszym otwarciu. -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'] },
+      },
+    },
+  };
+</script>
 <style>
-  :root {
-    --bg: #0f1419;
-    --panel: #1a2128;
-    --panel-2: #232c35;
-    --border: #2f3a45;
-    --text: #e8eef3;
-    --muted: #8a99a8;
-    --accent: #4fb3d9;
-    --accent-2: #6dd47e;
-    --warn: #e5a04b;
-    --bad: #e57373;
-    --good: #6dd47e;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    font-size: 14px;
-    line-height: 1.5;
-  }
-  header {
-    background: var(--panel);
-    padding: 14px 24px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  h1 { margin: 0; font-size: 18px; font-weight: 600; }
-  h1 small { color: var(--muted); font-weight: 400; margin-left: 8px; font-size: 13px; }
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
-  nav.tabs {
-    display: flex;
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-  }
-  nav.tabs button {
-    background: transparent;
-    border: 0;
-    color: var(--muted);
-    padding: 12px 18px;
-    cursor: pointer;
-    font-size: 14px;
-    border-bottom: 2px solid transparent;
-    white-space: nowrap;
-  }
-  nav.tabs button.active {
-    color: var(--text);
-    border-bottom-color: var(--accent);
-  }
-  nav.tabs button:hover { color: var(--text); }
-  main { padding: 20px 24px 60px; max-width: 1400px; margin: 0 auto; }
-  .panel {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 18px;
-    margin-bottom: 18px;
-  }
-  .panel h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--text); }
-  .panel h2 .hint { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 8px; }
-  .grid { display: grid; gap: 12px; }
-  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-  label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
-  input[type="text"], input[type="number"], select, textarea {
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    color: var(--text);
-    padding: 8px 10px;
-    border-radius: 6px;
-    width: 100%;
-    font-family: inherit;
-    font-size: 13px;
-  }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
-  button.btn {
-    background: var(--accent);
-    color: #0f1419;
-    border: 0;
-    padding: 8px 14px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 13px;
-  }
-  button.btn:hover { filter: brightness(1.1); }
-  button.btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-  button.btn.danger { background: var(--bad); color: #fff; }
-  button.btn.small { padding: 4px 10px; font-size: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  tr:hover td { background: var(--panel-2); }
-  .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
-  .pill {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: var(--panel-2);
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .pill.good { color: var(--good); background: rgba(109, 212, 126, 0.12); }
-  .pill.bad { color: var(--bad); background: rgba(229, 115, 115, 0.12); }
-  .pill.warn { color: var(--warn); background: rgba(229, 160, 75, 0.12); }
-  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-  .kpi {
-    background: var(--panel-2);
-    padding: 12px 14px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-  }
-  .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
-  .kpi .value { font-size: 20px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-  .empty { color: var(--muted); font-style: italic; padding: 14px 0; text-align: center; }
-  .bar {
-    height: 18px;
-    background: var(--panel-2);
-    border-radius: 3px;
-    overflow: hidden;
-    position: relative;
-    min-width: 60px;
-  }
-  .bar > span { display: block; height: 100%; background: var(--accent); }
-  .bar.pos > span { background: var(--good); }
-  .bar.neg > span { background: var(--bad); }
-  .nowrap { white-space: nowrap; }
-  .muted { color: var(--muted); }
-  .good { color: var(--good); }
-  .bad { color: var(--bad); }
-  .warn { color: var(--warn); }
-  details { margin: 10px 0; }
-  details summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 6px 0; }
-  details[open] summary { margin-bottom: 8px; }
-  .hidden { display: none !important; }
-  .scroll-x { overflow-x: auto; }
-  .footer-note { color: var(--muted); font-size: 12px; padding: 12px 0; text-align: center; }
-  textarea { min-height: 140px; font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 12px; }
+  html { scroll-behavior: smooth; }
+  body { -webkit-font-smoothing: antialiased; }
+  /* tabular figures for finance tables */
+  .tnum { font-variant-numeric: tabular-nums; }
+  /* thin scrollbar */
+  ::-webkit-scrollbar { height: 10px; width: 10px; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type="number"] { -moz-appearance: textfield; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner { width: 28px; height: 28px; border: 3px solid #1e293b; border-top-color: #38bdf8; border-radius: 50%; animation: spin .8s linear infinite; }
 </style>
 </head>
-<body>
+<body class="bg-slate-950 text-slate-100 font-sans">
 
-<header>
-  <h1>Revas <small>kalkulator pomocniczy do gry symulacyjnej</small></h1>
-  <div class="toolbar">
-    <button class="btn secondary" id="btnExport">Eksport JSON</button>
-    <button class="btn secondary" id="btnImport">Import JSON</button>
-    <button class="btn danger" id="btnReset">Reset</button>
-  </div>
-</header>
-
-<nav class="tabs" id="tabs">
-  <button data-tab="cfg" class="active">Konfiguracja</button>
-  <button data-tab="prod">Produkty</button>
-  <button data-tab="mach">Maszyny i inwestycje</button>
-  <button data-tab="ops">Personel i marketing</button>
-  <button data-tab="dec">Zaplanowane decyzje</button>
-  <button data-tab="fore">Prognoza</button>
-</nav>
-
-<main>
-
-<!-- KONFIGURACJA -->
-<section id="tab-cfg">
-  <div class="panel">
-    <h2>Stan wyjściowy <span class="hint">Punkt startu prognozy</span></h2>
-    <div class="grid grid-3">
-      <div>
-        <label>Aktualna tura</label>
-        <input type="number" id="cfg-turn" min="1" step="1">
-      </div>
-      <div>
-        <label>Gotówka startowa</label>
-        <input type="number" id="cfg-cash" step="100">
-      </div>
-      <div>
-        <label>Horyzont prognozy (tur)</label>
-        <input type="number" id="cfg-horizon" min="1" max="60" step="1">
-      </div>
-      <div>
-        <label>Stopa podatkowa (%)</label>
-        <input type="number" id="cfg-tax" min="0" max="100" step="0.5">
-      </div>
-      <div>
-        <label>Stopa procentowa kredytów / tura (%)</label>
-        <input type="number" id="cfg-rate" min="0" step="0.1">
-      </div>
-      <div>
-        <label>Zadłużenie startowe</label>
-        <input type="number" id="cfg-debt" step="100">
-      </div>
-    </div>
-  </div>
-
-  <div class="panel">
-    <h2>Stałe koszty operacyjne <span class="hint">Pozycje płatne co turę niezależnie od produkcji</span></h2>
-    <table id="tbl-fixed">
-      <thead><tr><th>Nazwa</th><th class="num">Kwota / tura</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <button class="btn small" id="add-fixed" style="margin-top:10px">+ Dodaj koszt stały</button>
-  </div>
-</section>
-
-<!-- PRODUKTY -->
-<section id="tab-prod" class="hidden">
-  <div class="panel">
-    <h2>Produkty <span class="hint">Każdy produkt = przepis na sprzedaż w turze</span></h2>
-    <div class="scroll-x">
-      <table id="tbl-products">
-        <thead><tr>
-          <th>Nazwa</th>
-          <th class="num">Koszt jedn.</th>
-          <th class="num">Cena sprzed.</th>
-          <th class="num">Popyt / tura</th>
-          <th class="num">Maks. produkcja / tura</th>
-          <th class="num">Marża jedn.</th>
-          <th class="num">Marża %</th>
-          <th></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <button class="btn small" id="add-product" style="margin-top:10px">+ Dodaj produkt</button>
-    <div class="footer-note">Maksymalna produkcja może być ograniczona przez maszyny/personel — kalkulator weźmie minimum z (popyt, prod. własna, zdolność maszyn).</div>
-  </div>
-</section>
-
-<!-- MASZYNY -->
-<section id="tab-mach" class="hidden">
-  <div class="panel">
-    <h2>Maszyny i inwestycje <span class="hint">Zdolność produkcyjna + koszt zakupu/utrzymania</span></h2>
-    <div class="scroll-x">
-      <table id="tbl-machines">
-        <thead><tr>
-          <th>Nazwa</th>
-          <th class="num">Koszt zakupu</th>
-          <th class="num">Zdolność / tura</th>
-          <th class="num">Utrzymanie / tura</th>
-          <th class="num">Żywotność (tur)</th>
-          <th>Status</th>
-          <th class="num">Kupiono w turze</th>
-          <th></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <button class="btn small" id="add-machine" style="margin-top:10px">+ Dodaj maszynę</button>
-    <div class="footer-note">Zdolność jest globalna — sumuje się dla wszystkich aktywnych maszyn i dzielona proporcjonalnie do popytu produktów.</div>
-  </div>
-</section>
-
-<!-- PERSONEL I MARKETING -->
-<section id="tab-ops" class="hidden">
-  <div class="panel">
-    <h2>Personel</h2>
-    <div class="grid grid-3">
-      <div>
-        <label>Liczba pracowników</label>
-        <input type="number" id="emp-count" min="0" step="1">
-      </div>
-      <div>
-        <label>Koszt / pracownik / tura</label>
-        <input type="number" id="emp-cost" min="0" step="10">
-      </div>
-      <div>
-        <label>Produktywność jedn. / pracownik / tura</label>
-        <input type="number" id="emp-prod" min="0" step="1">
-      </div>
-    </div>
-  </div>
-  <div class="panel">
-    <h2>Marketing <span class="hint">Boost popytu w zależności od wydatków</span></h2>
-    <div class="grid grid-3">
-      <div>
-        <label>Wydatek marketingowy / tura</label>
-        <input type="number" id="mkt-spend" min="0" step="50">
-      </div>
-      <div>
-        <label>Wydatek referencyjny (=100% boostu)</label>
-        <input type="number" id="mkt-ref" min="1" step="100">
-      </div>
-      <div>
-        <label>Maks. boost popytu (%)</label>
-        <input type="number" id="mkt-max" min="0" step="5">
-      </div>
-    </div>
-    <div class="footer-note">
-      Wzór: <code>boost = min(maxBoost, maxBoost · spend/ref)</code>. Popyt każdego produktu w turze = bazowy · (1 + boost/100).
-      Ustaw <em>maxBoost = 0</em>, jeśli nie chcesz uwzględniać marketingu.
-    </div>
-  </div>
-</section>
-
-<!-- DECYZJE -->
-<section id="tab-dec" class="hidden">
-  <div class="panel">
-    <h2>Zaplanowane decyzje <span class="hint">Akcje wykonywane automatycznie w wybranych turach prognozy</span></h2>
-    <div class="scroll-x">
-      <table id="tbl-decisions">
-        <thead><tr>
-          <th class="num">Tura</th>
-          <th>Typ</th>
-          <th>Cel</th>
-          <th class="num">Wartość</th>
-          <th>Opis</th>
-          <th></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <button class="btn small" id="add-decision" style="margin-top:10px">+ Dodaj decyzję</button>
-    <div class="footer-note">
-      Typy: <strong>kup_maszynę</strong> (wartość = pomijana; kupuje wskazaną maszynę),
-      <strong>zmień_cenę</strong> (cel = produkt, wartość = nowa cena),
-      <strong>zmień_popyt</strong> (cel = produkt, wartość = nowy popyt),
-      <strong>zatrudnij</strong> (wartość = ± liczba pracowników),
-      <strong>marketing</strong> (wartość = nowy wydatek/turę),
-      <strong>kredyt</strong> (wartość = kwota; doliczana do gotówki i długu),
-      <strong>spłata</strong> (wartość = kwota; pomniejsza gotówkę i dług).
-    </div>
-  </div>
-</section>
-
-<!-- PROGNOZA -->
-<section id="tab-fore" class="hidden">
-  <div class="panel">
-    <h2>Kluczowe wskaźniki prognozy</h2>
-    <div class="kpi-row" id="kpi-row"></div>
-  </div>
-  <div class="panel">
-    <h2>Prognoza wieloturowa</h2>
-    <div class="scroll-x">
-      <table id="tbl-forecast">
-        <thead><tr>
-          <th class="num">Tura</th>
-          <th class="num">Przychód</th>
-          <th class="num">Koszt zm.</th>
-          <th class="num">Płace</th>
-          <th class="num">Marketing</th>
-          <th class="num">Utrzymanie</th>
-          <th class="num">Stałe</th>
-          <th class="num">Odsetki</th>
-          <th class="num">CAPEX</th>
-          <th class="num">Podatek</th>
-          <th class="num">Wynik</th>
-          <th class="num">Cash flow</th>
-          <th class="num">Gotówka</th>
-          <th class="num">Dług</th>
-          <th>Cash bar</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </div>
-  <div class="panel">
-    <h2>Szczegóły produkcji per tura</h2>
-    <div class="scroll-x">
-      <table id="tbl-fore-products">
-        <thead><tr><th class="num">Tura</th><th>Produkt</th><th class="num">Popyt</th><th class="num">Zdolność</th><th class="num">Sprzedaż</th><th class="num">Przychód</th><th class="num">Koszt zm.</th><th class="num">Marża</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-<div class="panel" style="display:none" id="io-panel">
-  <h2 id="io-title">Eksport / Import JSON</h2>
-  <textarea id="io-area"></textarea>
-  <div style="margin-top:10px; display:flex; gap:8px;">
-    <button class="btn" id="io-apply">Zastosuj import</button>
-    <button class="btn secondary" id="io-close">Zamknij</button>
+<div id="root">
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#94a3b8;font-family:system-ui">
+    <div class="spinner"></div>
+    <div>Ładowanie aplikacji REVAS…</div>
+    <div style="font-size:12px">Jeśli to trwa zbyt długo, sprawdź połączenie z internetem (biblioteki React/Tailwind ładowane z CDN).</div>
   </div>
 </div>
 
-</main>
+<script type="text/babel" data-presets="env,react">
+const { useState, useMemo, useEffect, useRef, Fragment } = React;
 
-<script>
-"use strict";
+/* ============================================================================
+   STAŁE GRY REVAS  (zasady wbudowane na sztywno, zgodnie z instrukcją gry)
+   ========================================================================== */
+const GAME = {
+  KAPITAL_START: 40000,       // PLN
+  RBH_ETAT: 160,              // rbh / miesiąc na pełnym etacie (8h × 20 dni)
+  RBH_POL_ETATU: 80,          // 1/2 etatu
+  ZUS_PRACODAWCY: 0.19,       // +19% od brutto przy umowie o pracę
+  MIN_WYNAGRODZENIE: 4806,    // minimalne wynagrodzenie (kierowca)
+  KOSZT_MAGAZYNU: 50,         // zł / dostawca / miesiąc za niewykorzystane zasoby
+  ZWROT_PROC: 0.10,           // zwrot do dostawcy = 10% wartości
+  PALIWO_KARTA: 1000,         // litrów / karta
+  PUNKTY_PAKIET: 1200,        // pkt / pakiet
+  RUND: 12,                   // 12 rund = 12 miesięcy
+};
 
-const STORAGE_KEY = "revas-calc-v1";
+const QUALITY_LABEL = { 1: 'niska', 2: 'średnia', 3: 'wysoka' };
+const stars = (q) => '★'.repeat(q) + '☆'.repeat(3 - q);
 
-const defaultState = () => ({
-  cfg: {
-    turn: 1,
-    cash: 10000,
-    horizon: 12,
-    tax: 19,
-    rate: 1.5,
-    debt: 0,
+/* ---- Typy pracowników ---- */
+const WORKERS = {
+  kier_autokar: { name: 'Kierowca krajowy autokaru', min: 4806 },
+  kier_ciagnik: { name: 'Kierowca krajowy ciągnika siodłowego z naczepą', min: 4806 },
+};
+
+/* ---- Sprzęt (zasoby trwałe). Ceny wg jakości [1,2,3] – z instrukcji ---- */
+const EQUIPMENT = {
+  bus_osobowy:      { name: 'Bus osobowy',        prices: [2667, 3333, 4333] },
+  autokar:          { name: 'Autokar',            prices: [6167, 7000, 8333] },
+  ciagnik:          { name: 'Ciągnik siodłowy',   prices: [900, 1667, 2700] },
+  naczepa:          { name: 'Naczepa',            prices: [667, 833, 1000] },
+  naczepa_chlodnia: { name: 'Naczepa-chłodnia',   prices: [1233, 1567, 1567] },
+  gps:              { name: 'Nawigacja GPS',      prices: [500, 600, 700] },
+  telefon:          { name: 'Telefon komórkowy',  prices: [100, 150, 200] },
+};
+
+/* ---- Zasoby konsumowalne (kupowane u dostawców).
+   scope: 'firm' = raz na całą firmę, 'trip' = mnożone przez liczbę przejazdów/klientów.
+   ref = ceny referencyjne z instrukcji wg jakości [1,2,3] (per jednostka sprzedaży).
+   salesUnit = wielkość jednostki sprzedaży (l/pkt), salesName = nazwa jednostki. ---- */
+const RESOURCES = {
+  lic_osob:   { name: 'Licencja na krajowy przewóz osób',         scope: 'firm', ref: [688, 699, 720] },
+  lic_rzeczy: { name: 'Licencja na krajowy przewóz rzeczy',       scope: 'firm', ref: [772, 801, 817] },
+  lic_transp: { name: 'Licencja transportowa',                    scope: 'firm', ref: [779, 801, 811] },
+  monitoring: { name: 'Oprogramowanie monitoring',                scope: 'firm', ref: [755, 869, 1002] },
+  oc:         { name: 'Ubezpieczenie OC',                         scope: 'firm', ref: [2628, 3511, 4720] },
+  gielda:     { name: 'Roczny abonament do giełdy transportowej', scope: 'firm', ref: [3509, 4088, 4598] },
+  paliwo:     { name: 'Paliwo',            scope: 'trip', unit: 'l',   salesUnit: 1000, salesName: 'karta 1000 l', ref: [5095, 5256, 5358] },
+  przeglad:   { name: 'Przegląd serwisowy', scope: 'trip', unit: 'szt', salesUnit: 1,  salesName: 'szt',          ref: [776, 915, 1028] },
+  punkty:     { name: 'Punkty poboru opłat', scope: 'trip', unit: 'pkt', salesUnit: 1200, salesName: 'pakiet 1200 pkt', ref: [221, 232, 241] },
+};
+const RES_IDS = Object.keys(RESOURCES);
+
+/* ---- Usługi.  rbhAssumed = wartość przyjęta z proporcji km (brak w instrukcji) ---- */
+const SERVICES = {
+  os600: {
+    name: 'Przewóz osób – krajowy (600 km)', rbh: 12, worker: 'kier_autokar',
+    equipment: ['bus_osobowy', 'gps', 'telefon'],
+    firm: ['lic_osob', 'lic_transp', 'monitoring', 'oc'],
+    trip: { paliwo: 60, przeglad: 1, punkty: 600 },
+    defaultPrice: 0,
   },
-  fixed: [
-    { id: uid(), name: "Czynsz", amount: 500 },
-  ],
-  products: [
-    { id: uid(), name: "Produkt A", unitCost: 20, price: 50, demand: 100, maxProd: 1000 },
-  ],
-  machines: [
-    { id: uid(), name: "Maszyna 1", cost: 5000, capacity: 200, maintenance: 50, lifespan: 60, owned: true, purchasedTurn: 1 },
-  ],
-  employees: { count: 2, cost: 800, productivity: 80 },
-  marketing: { spend: 200, reference: 2000, maxBoost: 30 },
-  decisions: [],
-});
+  os1200: {
+    name: 'Przewóz osób – krajowy (1200 km)', rbh: 24, worker: 'kier_autokar',
+    equipment: ['autokar', 'gps', 'telefon'],
+    firm: ['lic_osob', 'lic_transp', 'monitoring', 'oc'],
+    trip: { paliwo: 120, przeglad: 1, punkty: 1200 },
+    defaultPrice: 0,
+  },
+  cargo800: {
+    name: 'Przewóz całopojazdowy – krajowy 24t (800 km)', rbh: 16, rbhAssumed: true, worker: 'kier_ciagnik',
+    equipment: ['ciagnik', 'naczepa', 'gps', 'telefon'],
+    firm: ['lic_rzeczy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
+    trip: { paliwo: 320, przeglad: 1, punkty: 800 },
+    defaultPrice: 0,
+  },
+  fresh600: {
+    name: 'Przewóz całopojazdowy Fresh – krajowy 22t (600 km)', rbh: 12, rbhAssumed: true, worker: 'kier_ciagnik',
+    equipment: ['ciagnik', 'naczepa_chlodnia', 'gps', 'telefon'],
+    firm: ['lic_rzeczy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
+    trip: { paliwo: 240, przeglad: 1, punkty: 600 },
+    defaultPrice: 0,
+  },
+};
+const SVC_IDS = Object.keys(SERVICES);
 
-function uid() {
-  return Math.random().toString(36).slice(2, 10);
+/* ---- Dostawcy.  Ceny w pełni edytowalne (zakładka Dostawcy).
+   Znane wartości: Bis (z instrukcji). Pozostali zasiani cenami referencyjnymi. ---- */
+const SUPPLIERS = ['Bis', 'DealTag', 'FullService', 'InterShop', 'OfficeShop', 'Traftixx'];
+const KNOWN_PRICES = {
+  Bis: { lic_osob: [678, 682, 698], paliwo: [5307, 5335, 5416], punkty: [216, 222, 237], oc: [2451, 3564, 4413] },
+};
+
+function seedSupplierPrices() {
+  const out = {};
+  SUPPLIERS.forEach((s) => {
+    out[s] = {};
+    RES_IDS.forEach((r) => {
+      const known = KNOWN_PRICES[s] && KNOWN_PRICES[s][r];
+      out[s][r] = known ? known.slice() : RESOURCES[r].ref.slice();
+    });
+  });
+  return out;
 }
 
-let state = load();
+/* ============================================================================
+   POMOCNICZE
+   ========================================================================== */
+const num = (v) => {
+  if (v === '' || v === null || v === undefined) return 0;
+  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
+  return isNaN(n) ? 0 : n;
+};
+const plnFmt = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', maximumFractionDigits: 0 });
+const numFmt = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 });
+const num1Fmt = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 });
+const pln = (n) => (isFinite(n) ? plnFmt.format(Math.round(n)) : '—');
+const n0 = (n) => (isFinite(n) ? numFmt.format(Math.round(n)) : '—');
+const n1 = (n) => (isFinite(n) ? num1Fmt.format(n) : '—');
+const rbhOf = (state, sid) =>
+  SERVICES[sid].rbhAssumed ? num(state.rbhOverride[sid] ?? SERVICES[sid].rbh) : SERVICES[sid].rbh;
+const resQuality = (state, rid) => num(state.resourceQuality[rid] || state.quality.resourceDefault);
 
-function load() {
+function cheapestSupplier(state, rid, q) {
+  const qi = q - 1;
+  let best = null;
+  SUPPLIERS.forEach((s) => {
+    const arr = (state.supplierPrices[s] && state.supplierPrices[s][rid]) || RESOURCES[rid].ref;
+    const p = num(arr[qi]);
+    if (best === null || p < best.price) best = { supplier: s, price: p };
+  });
+  return best;
+}
+function priceAt(state, supplier, rid, q) {
+  const arr = (state.supplierPrices[supplier] && state.supplierPrices[supplier][rid]) || RESOURCES[rid].ref;
+  return num(arr[q - 1]);
+}
+
+/* ============================================================================
+   STAN POCZĄTKOWY
+   ========================================================================== */
+const STORAGE_KEY = 'revas-tsl-v1';
+
+const svcDefault = () => ({ active: false, popytRoczny: 0, sezonowosc: 1, cena: 0, rabat: 0, realny: '' });
+
+function defaultState() {
+  const services = {};
+  SVC_IDS.forEach((id) => (services[id] = svcDefault()));
+  return {
+    meta: { round: 1, startCapital: GAME.KAPITAL_START },
+    quality: { resourceDefault: 2, equipmentDefault: 2 },
+    rbhOverride: { cargo800: 16, fresh600: 12 },
+    services,
+    resourceQuality: {},      // rid -> 1..3 (override)
+    supplierChoice: {},       // rid -> supplier (manual override)
+    supplierPrices: seedSupplierPrices(),
+    wages: {
+      kier_autokar: { wage: 4806, umowa: 'uop' },
+      kier_ciagnik: { wage: 4806, umowa: 'uop' },
+    },
+    finance: {
+      reklama: 0, biuro: 0, bank: 0,
+      utrzymanie: [{ id: uid(), name: 'Utrzymanie stanowisk / wyposażenia', amount: 0 }],
+      liczCapex: false,
+      wgRealnego: false,
+    },
+    inventory: [],            // [{id, rid, supplier, qty, unitValue}]
+    history: [],              // [{round, przychody, koszty, wynik, saldoPo, ...}]
+  };
+}
+function uid() { return Math.random().toString(36).slice(2, 9); }
+
+function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return migrate(parsed);
+    }
   } catch (e) {}
   return defaultState();
 }
-function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+function migrate(s) {
+  // łagodna migracja – uzupełnij brakujące klucze
+  const d = defaultState();
+  const out = { ...d, ...s };
+  out.meta = { ...d.meta, ...(s.meta || {}) };
+  out.quality = { ...d.quality, ...(s.quality || {}) };
+  out.rbhOverride = { ...d.rbhOverride, ...(s.rbhOverride || {}) };
+  out.finance = { ...d.finance, ...(s.finance || {}) };
+  out.wages = { ...d.wages, ...(s.wages || {}) };
+  SVC_IDS.forEach((id) => { out.services[id] = { ...svcDefault(), ...((s.services || {})[id] || {}) }; });
+  if (!out.supplierPrices) out.supplierPrices = seedSupplierPrices();
+  if (!Array.isArray(out.inventory)) out.inventory = [];
+  if (!Array.isArray(out.history)) out.history = [];
+  return out;
 }
 
-function fmt(n, digits = 0) {
-  if (!isFinite(n)) return "—";
-  const sign = n < 0 ? "-" : "";
-  const abs = Math.abs(n);
-  return sign + abs.toLocaleString("pl-PL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
-function pct(n, digits = 1) {
-  if (!isFinite(n)) return "—";
-  return (n * 100).toLocaleString("pl-PL", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + "%";
-}
-
-// ----- Tabs -----
-document.querySelectorAll("nav.tabs button").forEach(b => {
-  b.addEventListener("click", () => {
-    document.querySelectorAll("nav.tabs button").forEach(x => x.classList.remove("active"));
-    b.classList.add("active");
-    document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
-    document.getElementById("tab-" + b.dataset.tab).classList.remove("hidden");
-    if (b.dataset.tab === "fore") renderForecast();
+/* ============================================================================
+   OBLICZENIA  (czyste funkcje – transparentne, pokazują kroki pośrednie)
+   ========================================================================== */
+function computeOffer(state) {
+  const perService = {};
+  SVC_IDS.forEach((id) => {
+    const s = state.services[id];
+    const eff = (num(s.popytRoczny) / 12) * num(s.sezonowosc); // prognozowany popyt mies.
+    const effR = Math.round(eff);
+    const rbh = rbhOf(state, id);
+    const rbhTotal = effR * rbh;
+    const vehicles = rbhTotal > 0 ? Math.ceil(rbhTotal / GAME.RBH_ETAT) : 0;
+    perService[id] = { active: s.active, effRaw: eff, eff: effR, rbh, rbhTotal, vehicles };
   });
-});
 
-// ----- Render: Config -----
-function renderConfig() {
-  document.getElementById("cfg-turn").value = state.cfg.turn;
-  document.getElementById("cfg-cash").value = state.cfg.cash;
-  document.getElementById("cfg-horizon").value = state.cfg.horizon;
-  document.getElementById("cfg-tax").value = state.cfg.tax;
-  document.getElementById("cfg-rate").value = state.cfg.rate;
-  document.getElementById("cfg-debt").value = state.cfg.debt;
-  renderFixed();
+  const perWorker = {};
+  Object.keys(WORKERS).forEach((w) => {
+    let rbh = 0;
+    SVC_IDS.forEach((id) => {
+      if (state.services[id].active && SERVICES[id].worker === w) rbh += perService[id].rbhTotal;
+    });
+    const strict = rbh > 0 ? Math.ceil(rbh / GAME.RBH_ETAT) : 0;       // wg wzoru (pełne etaty)
+    const etatyHalf = rbh > 0 ? Math.ceil(rbh / GAME.RBH_POL_ETATU) / 2 : 0; // z opcją 1/2 etatu
+    const full = Math.floor(etatyHalf);
+    const half = etatyHalf - full > 0 ? 1 : 0;
+    perWorker[w] = { rbh, strict, etaty: etatyHalf, full, half };
+  });
+
+  return { perService, perWorker };
 }
-[["cfg-turn","turn"],["cfg-cash","cash"],["cfg-horizon","horizon"],["cfg-tax","tax"],["cfg-rate","rate"],["cfg-debt","debt"]]
-  .forEach(([id, key]) => {
-    document.getElementById(id).addEventListener("input", e => {
-      state.cfg[key] = parseFloat(e.target.value) || 0;
-      save();
+
+function computeResources(state, offer) {
+  // Zbiór aktywnych usług
+  const active = SVC_IDS.filter((id) => state.services[id].active);
+
+  // Zasoby firmowe (unia, liczone raz na firmę)
+  const firmSet = new Set();
+  active.forEach((id) => SERVICES[id].firm.forEach((r) => firmSet.add(r)));
+
+  // Zasoby per-przejazd (sumowane przez wszystkie usługi)
+  const tripRaw = {};   // rid -> surowa ilość (l / pkt / szt)
+  const tripBreak = {}; // rid -> [{sid, eff, per, qty}]
+  active.forEach((id) => {
+    const eff = offer.perService[id].eff;
+    Object.entries(SERVICES[id].trip).forEach(([rid, per]) => {
+      tripRaw[rid] = (tripRaw[rid] || 0) + eff * per;
+      (tripBreak[rid] = tripBreak[rid] || []).push({ sid: id, eff, per, qty: eff * per });
     });
   });
 
-function renderFixed() {
-  const tbody = document.querySelector("#tbl-fixed tbody");
-  tbody.innerHTML = "";
-  if (!state.fixed.length) {
-    tbody.innerHTML = `<tr><td colspan="3" class="empty">Brak kosztów stałych</td></tr>`;
-    return;
-  }
-  state.fixed.forEach(f => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><input type="text" data-k="name" value="${escapeAttr(f.name)}"></td>
-      <td class="num"><input type="number" data-k="amount" value="${f.amount}" style="text-align:right"></td>
-      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
-    `;
-    tr.querySelectorAll("input").forEach(inp => {
-      inp.addEventListener("input", () => {
-        const k = inp.dataset.k;
-        f[k] = k === "amount" ? (parseFloat(inp.value) || 0) : inp.value;
-        save();
+  const lines = [];
+  const addLine = (rid, rawQty) => {
+    const R = RESOURCES[rid];
+    const q = resQuality(state, rid);
+    const salesUnit = R.salesUnit || 1;
+    const units = salesUnit > 1 ? Math.ceil(rawQty / salesUnit) : Math.ceil(rawQty);
+    const auto = cheapestSupplier(state, rid, q);
+    const chosen = state.supplierChoice[rid] || auto.supplier;
+    const unitPrice = priceAt(state, chosen, rid, q);
+    const cost = units * unitPrice;
+    lines.push({
+      rid, name: R.name, scope: R.scope, quality: q,
+      rawQty, salesUnit, salesName: R.salesName || 'szt', unit: R.unit || 'szt',
+      units, supplier: chosen, autoSupplier: auto.supplier, autoPrice: auto.price,
+      unitPrice, cost, overridden: !!state.supplierChoice[rid],
+      breakdown: tripBreak[rid] || null,
+    });
+  };
+
+  // firmowe – ilość 1
+  Array.from(firmSet).forEach((rid) => addLine(rid, 1));
+  // per-przejazd
+  Object.keys(tripRaw).forEach((rid) => addLine(rid, tripRaw[rid]));
+
+  // sortuj: firm najpierw
+  lines.sort((a, b) => (a.scope === b.scope ? a.name.localeCompare(b.name, 'pl') : a.scope === 'firm' ? -1 : 1));
+
+  const bySupplier = {};
+  let total = 0, autoTotal = 0;
+  lines.forEach((l) => {
+    bySupplier[l.supplier] = (bySupplier[l.supplier] || 0) + l.cost;
+    total += l.cost;
+    autoTotal += l.units * l.autoPrice;
+  });
+
+  return { lines, bySupplier, total, autoTotal, firmSet, tripRaw, active };
+}
+
+function computeEquipment(state, offer) {
+  const q = num(state.quality.equipmentDefault);
+  const perService = [];
+  let total = 0;
+  SVC_IDS.forEach((id) => {
+    if (!state.services[id].active) return;
+    const vehicles = offer.perService[id].vehicles;
+    if (vehicles <= 0) return;
+    const items = SERVICES[id].equipment.map((e) => ({ id: e, name: EQUIPMENT[e].name, price: EQUIPMENT[e].prices[q - 1] }));
+    const unitCost = items.reduce((a, b) => a + b.price, 0);
+    const cost = unitCost * vehicles;
+    total += cost;
+    perService.push({ sid: id, vehicles, items, unitCost, cost });
+  });
+  return { quality: q, perService, total };
+}
+
+function computeWages(state, offer) {
+  const lines = [];
+  let total = 0;
+  Object.keys(WORKERS).forEach((w) => {
+    const pw = offer.perWorker[w];
+    if (pw.etaty <= 0) return;
+    const cfg = state.wages[w];
+    const wage = num(cfg.wage);
+    const zus = cfg.umowa === 'uop' ? GAME.ZUS_PRACODAWCY : 0;
+    const perEtat = wage * (1 + zus);
+    const cost = perEtat * pw.etaty;
+    total += cost;
+    lines.push({
+      w, name: WORKERS[w].name, etaty: pw.etaty, full: pw.full, half: pw.half,
+      wage, umowa: cfg.umowa, zus, perEtat, cost, belowMin: wage < WORKERS[w].min, min: WORKERS[w].min,
+    });
+  });
+  return { lines, total };
+}
+
+function computeStorage(state) {
+  // grupuj magazyn wg dostawcy
+  const groups = {};
+  state.inventory.forEach((it) => {
+    const value = num(it.qty) * num(it.unitValue);
+    if (num(it.qty) <= 0) return;
+    (groups[it.supplier] = groups[it.supplier] || { supplier: it.supplier, items: [], value: 0 });
+    groups[it.supplier].items.push(it);
+    groups[it.supplier].value += value;
+  });
+  const list = Object.values(groups).map((g) => {
+    const keep = GAME.KOSZT_MAGAZYNU;             // 50 zł / dostawca
+    const ret = Math.round(g.value * GAME.ZWROT_PROC); // 10% wartości
+    return { ...g, keep, ret, recommend: ret < keep ? 'zwrot' : 'magazyn', cheaper: Math.min(keep, ret) };
+  });
+  // koszt magazynu = suma 50 zł za każdego dostawcę, który ma rekomendację „magazyn” (lub którego zostawiamy)
+  const keepCost = list.filter((g) => g.recommend === 'magazyn').length * GAME.KOSZT_MAGAZYNU;
+  const retCost = list.filter((g) => g.recommend === 'zwrot').reduce((a, g) => a + g.ret, 0);
+  return { list, keepCost, retCost, totalRecommended: keepCost + retCost };
+}
+
+function computeFinance(state, offer, resources, equipment, wages, storage) {
+  const useReal = state.finance.wgRealnego;
+  // przychody
+  const revLines = [];
+  let przychody = 0;
+  SVC_IDS.forEach((id) => {
+    if (!state.services[id].active) return;
+    const s = state.services[id];
+    const forecast = offer.perService[id].eff;
+    const obsl = useReal ? num(s.realny === '' ? forecast : s.realny) : forecast;
+    const cena = num(s.cena);
+    const rabat = num(s.rabat) / 100;
+    const rev = obsl * cena * (1 - rabat);
+    przychody += rev;
+    revLines.push({ sid: id, obsl, cena, rabat, rev });
+  });
+
+  const kosztZasobow = resources.total;
+  const wynagrodzenia = wages.total;
+  const capex = state.finance.liczCapex ? equipment.total : 0;
+  const magazyn = storage.totalRecommended;
+  const utrz = state.finance.utrzymanie.reduce((a, b) => a + num(b.amount), 0);
+  const reklama = num(state.finance.reklama);
+  const biuro = num(state.finance.biuro);
+  const bank = num(state.finance.bank);
+
+  const koszty = kosztZasobow + wynagrodzenia + capex + magazyn + utrz + reklama + biuro + bank;
+  const wynik = przychody - koszty;
+
+  const saldoPrzed = num(state.meta.startCapital) + state.history.reduce((a, h) => a + num(h.wynik), 0);
+  const saldoPo = saldoPrzed + wynik;
+
+  return {
+    revLines, przychody,
+    koszty, wynik, saldoPrzed, saldoPo,
+    parts: { kosztZasobow, wynagrodzenia, capex, magazyn, utrz, reklama, biuro, bank },
+  };
+}
+
+function computeLostSales(state, offer, resources, equipment) {
+  // Wąskie gardła przy realnym popycie vs prognoza.
+  const active = resources.active;
+  const issues = [];
+  const perService = [];
+
+  // 1) Pracownicy (per typ): zdolność rbh vs zapotrzebowanie rbh przy realnym popycie
+  Object.keys(WORKERS).forEach((w) => {
+    const pw = offer.perWorker[w];
+    if (pw.etaty <= 0 && pw.rbh <= 0) return;
+    const capHours = pw.etaty * GAME.RBH_ETAT;
+    let needHours = 0;
+    active.forEach((id) => {
+      if (SERVICES[id].worker !== w) return;
+      const s = state.services[id];
+      const real = num(s.realny === '' ? offer.perService[id].eff : s.realny);
+      needHours += real * rbhOf(state, id);
+    });
+    if (needHours > capHours + 0.001) {
+      issues.push({
+        type: 'pracownik', label: WORKERS[w].name,
+        msg: `Potrzeba ${n0(needHours)} rbh, dostępne ${n0(capHours)} rbh (${n1(pw.etaty)} etatu). Brakuje ${n0(needHours - capHours)} rbh — zaplanuj więcej etatów (z wyprzedzeniem 1 rundy).`,
       });
-    });
-    tr.querySelector("[data-del]").addEventListener("click", () => {
-      state.fixed = state.fixed.filter(x => x.id !== f.id);
-      save(); renderFixed();
-    });
-    tbody.appendChild(tr);
+    }
   });
-}
-document.getElementById("add-fixed").addEventListener("click", () => {
-  state.fixed.push({ id: uid(), name: "Nowy koszt", amount: 0 });
-  save(); renderFixed();
-});
 
-// ----- Render: Products -----
-function renderProducts() {
-  const tbody = document.querySelector("#tbl-products tbody");
-  tbody.innerHTML = "";
-  if (!state.products.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty">Brak produktów</td></tr>`;
-    return;
-  }
-  state.products.forEach(p => {
-    const margin = p.price - p.unitCost;
-    const marginPct = p.price ? margin / p.price : 0;
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><input type="text" data-k="name" value="${escapeAttr(p.name)}"></td>
-      <td class="num"><input type="number" data-k="unitCost" value="${p.unitCost}" style="text-align:right"></td>
-      <td class="num"><input type="number" data-k="price" value="${p.price}" style="text-align:right"></td>
-      <td class="num"><input type="number" data-k="demand" value="${p.demand}" style="text-align:right"></td>
-      <td class="num"><input type="number" data-k="maxProd" value="${p.maxProd}" style="text-align:right"></td>
-      <td class="num ${margin >= 0 ? 'good' : 'bad'}">${fmt(margin, 2)}</td>
-      <td class="num ${marginPct >= 0 ? 'good' : 'bad'}">${pct(marginPct)}</td>
-      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
-    `;
-    tr.querySelectorAll("input").forEach(inp => {
-      inp.addEventListener("input", () => {
-        const k = inp.dataset.k;
-        p[k] = k === "name" ? inp.value : (parseFloat(inp.value) || 0);
-        save();
-        if (k !== "name") renderProducts();
+  // 2) Zasoby per-przejazd (firmowe wspólne): kupiona ilość vs zapotrzebowanie realne
+  const realTripRaw = {};
+  active.forEach((id) => {
+    const s = state.services[id];
+    const real = num(s.realny === '' ? offer.perService[id].eff : s.realny);
+    Object.entries(SERVICES[id].trip).forEach(([rid, per]) => { realTripRaw[rid] = (realTripRaw[rid] || 0) + real * per; });
+  });
+  resources.lines.forEach((l) => {
+    if (l.scope !== 'trip') return;
+    const needRaw = realTripRaw[l.rid] || 0;
+    const needUnits = l.salesUnit > 1 ? Math.ceil(needRaw / l.salesUnit) : Math.ceil(needRaw);
+    if (needUnits > l.units) {
+      issues.push({
+        type: 'zasób', label: l.name,
+        msg: `Potrzeba ${n0(needRaw)} ${l.unit} (${n0(needUnits)} × ${l.salesName}), kupiono ${n0(l.units)}. Brakuje ${n0(needUnits - l.units)} ${l.salesUnit > 1 ? 'jedn.' : l.unit}.`,
       });
-    });
-    tr.querySelector("[data-del]").addEventListener("click", () => {
-      state.products = state.products.filter(x => x.id !== p.id);
-      save(); renderProducts(); renderDecisions();
-    });
-    tbody.appendChild(tr);
+    }
   });
-}
-document.getElementById("add-product").addEventListener("click", () => {
-  state.products.push({ id: uid(), name: "Nowy produkt", unitCost: 10, price: 25, demand: 50, maxProd: 500 });
-  save(); renderProducts(); renderDecisions();
-});
 
-// ----- Render: Machines -----
-function renderMachines() {
-  const tbody = document.querySelector("#tbl-machines tbody");
-  tbody.innerHTML = "";
-  if (!state.machines.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty">Brak maszyn</td></tr>`;
-    return;
-  }
-  state.machines.forEach(m => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><input type="text" data-k="name" value="${escapeAttr(m.name)}"></td>
-      <td class="num"><input type="number" data-k="cost" value="${m.cost}" style="text-align:right"></td>
-      <td class="num"><input type="number" data-k="capacity" value="${m.capacity}" style="text-align:right"></td>
-      <td class="num"><input type="number" data-k="maintenance" value="${m.maintenance}" style="text-align:right"></td>
-      <td class="num"><input type="number" data-k="lifespan" value="${m.lifespan}" style="text-align:right"></td>
-      <td>
-        <select data-k="owned">
-          <option value="true" ${m.owned ? "selected" : ""}>Posiadana</option>
-          <option value="false" ${!m.owned ? "selected" : ""}>Planowana</option>
-        </select>
-      </td>
-      <td class="num"><input type="number" data-k="purchasedTurn" value="${m.purchasedTurn}" style="text-align:right"></td>
-      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
-    `;
-    tr.querySelectorAll("input,select").forEach(inp => {
-      inp.addEventListener("input", () => {
-        const k = inp.dataset.k;
-        if (k === "name") m[k] = inp.value;
-        else if (k === "owned") m[k] = inp.value === "true";
-        else m[k] = parseFloat(inp.value) || 0;
-        save();
+  // 3) Sprzęt per usługa: pojemność (pojazdy×160 / rbh) vs realny popyt
+  active.forEach((id) => {
+    const s = state.services[id];
+    const real = num(s.realny === '' ? offer.perService[id].eff : s.realny);
+    const forecast = offer.perService[id].eff;
+    const vehicles = offer.perService[id].vehicles;
+    const rbh = rbhOf(state, id);
+    const capTrips = rbh > 0 ? Math.floor((vehicles * GAME.RBH_ETAT) / rbh) : 0;
+    const served = Math.min(real, capTrips);
+    const lost = Math.max(0, real - served);
+    perService.push({ sid: id, name: SERVICES[id].name, forecast, real, capTrips, vehicles, served, lost, price: num(s.cena) });
+    if (lost > 0) {
+      const mainEq = SERVICES[id].equipment[0];
+      issues.push({
+        type: 'sprzęt', label: SERVICES[id].name,
+        msg: `Pojemność floty: ${n0(capTrips)} przejazdów (${vehicles} × ${EQUIPMENT[mainEq].name}), popyt realny ${n0(real)}. Utracono ${n0(lost)} przejazdów — dokup pojazdy.`,
       });
-    });
-    tr.querySelector("[data-del]").addEventListener("click", () => {
-      state.machines = state.machines.filter(x => x.id !== m.id);
-      save(); renderMachines(); renderDecisions();
-    });
-    tbody.appendChild(tr);
+    }
   });
-}
-document.getElementById("add-machine").addEventListener("click", () => {
-  state.machines.push({ id: uid(), name: "Nowa maszyna", cost: 3000, capacity: 100, maintenance: 30, lifespan: 60, owned: false, purchasedTurn: state.cfg.turn });
-  save(); renderMachines(); renderDecisions();
-});
 
-// ----- Render: Ops -----
-function renderOps() {
-  document.getElementById("emp-count").value = state.employees.count;
-  document.getElementById("emp-cost").value = state.employees.cost;
-  document.getElementById("emp-prod").value = state.employees.productivity;
-  document.getElementById("mkt-spend").value = state.marketing.spend;
-  document.getElementById("mkt-ref").value = state.marketing.reference;
-  document.getElementById("mkt-max").value = state.marketing.maxBoost;
+  const lostRevenue = perService.reduce((a, s) => a + s.lost * s.price, 0);
+  return { issues, perService, lostRevenue };
 }
-[["emp-count","count"],["emp-cost","cost"],["emp-prod","productivity"]].forEach(([id,k]) => {
-  document.getElementById(id).addEventListener("input", e => {
-    state.employees[k] = parseFloat(e.target.value) || 0; save();
-  });
-});
-[["mkt-spend","spend"],["mkt-ref","reference"],["mkt-max","maxBoost"]].forEach(([id,k]) => {
-  document.getElementById(id).addEventListener("input", e => {
-    state.marketing[k] = parseFloat(e.target.value) || 0; save();
-  });
-});
 
-// ----- Render: Decisions -----
-const DECISION_TYPES = [
-  { key: "kup_maszynę", label: "Kup maszynę", target: "machine", value: false },
-  { key: "zmień_cenę", label: "Zmień cenę", target: "product", value: true },
-  { key: "zmień_popyt", label: "Zmień popyt", target: "product", value: true },
-  { key: "zatrudnij", label: "Zatrudnij (±)", target: "none", value: true },
-  { key: "marketing", label: "Zmień marketing", target: "none", value: true },
-  { key: "kredyt", label: "Weź kredyt", target: "none", value: true },
-  { key: "spłata", label: "Spłata długu", target: "none", value: true },
+/* ============================================================================
+   KOMPONENTY UI (drobne, współdzielone)
+   ========================================================================== */
+function Panel({ title, hint, right, children, id }) {
+  return (
+    <section id={id} className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 sm:p-5 mb-5 shadow-lg shadow-black/20">
+      {(title || right) && (
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>
+            {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
+          </div>
+          {right}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function Field({ label, hint, children }) {
+  return (
+    <label className="block">
+      <span className="block text-[11px] uppercase tracking-wide text-slate-400 mb-1">{label}</span>
+      {children}
+      {hint && <span className="block text-[11px] text-slate-500 mt-1">{hint}</span>}
+    </label>
+  );
+}
+
+const inputCls =
+  'w-full bg-slate-800/70 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 ' +
+  'focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 placeholder:text-slate-600';
+
+function NumInput({ value, onChange, step = 1, min, placeholder = '0', className = '', suffix }) {
+  return (
+    <div className="relative">
+      <input
+        type="number" inputMode="decimal" step={step} min={min}
+        value={value === 0 || value === '' ? '' : value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className={inputCls + ' tnum ' + (suffix ? 'pr-9 ' : '') + className}
+      />
+      {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">{suffix}</span>}
+    </div>
+  );
+}
+
+function TextInput({ value, onChange, placeholder, className = '' }) {
+  return (
+    <input type="text" value={value} placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)} className={inputCls + ' ' + className} />
+  );
+}
+
+function Select({ value, onChange, children, className = '' }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls + ' ' + className}>
+      {children}
+    </select>
+  );
+}
+
+function Badge({ tone = 'slate', children }) {
+  const tones = {
+    slate: 'bg-slate-800 text-slate-300 border-slate-700',
+    sky: 'bg-sky-500/10 text-sky-300 border-sky-500/30',
+    green: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+    amber: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
+    red: 'bg-red-500/10 text-red-300 border-red-500/30',
+  };
+  return <span className={'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ' + tones[tone]}>{children}</span>;
+}
+
+function Stat({ label, value, sub, tone = 'slate' }) {
+  const ring = { slate: 'border-slate-800', sky: 'border-sky-500/30', green: 'border-emerald-500/30', amber: 'border-amber-500/30', red: 'border-red-500/30' }[tone];
+  const col = { slate: 'text-slate-100', sky: 'text-sky-300', green: 'text-emerald-300', amber: 'text-amber-300', red: 'text-red-300' }[tone];
+  return (
+    <div className={'bg-slate-900/70 border rounded-xl p-3.5 ' + ring}>
+      <div className="text-[11px] uppercase tracking-wide text-slate-400">{label}</div>
+      <div className={'text-xl font-semibold mt-1 tnum ' + col}>{value}</div>
+      {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
+    </div>
+  );
+}
+
+function Formula({ children }) {
+  return (
+    <details className="mt-2 group">
+      <summary className="cursor-pointer text-xs text-sky-400 hover:text-sky-300 select-none">▸ Pokaż wzór i obliczenia</summary>
+      <div className="mt-2 text-xs text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg p-3 space-y-1 leading-relaxed">
+        {children}
+      </div>
+    </details>
+  );
+}
+
+function Th({ children, className = '', num: isNum }) {
+  return <th className={'px-3 py-2 text-[11px] uppercase tracking-wide text-slate-400 font-medium ' + (isNum ? 'text-right ' : 'text-left ') + className}>{children}</th>;
+}
+function Td({ children, className = '', num: isNum }) {
+  return <td className={'px-3 py-2 ' + (isNum ? 'text-right tnum ' : '') + className}>{children}</td>;
+}
+
+function Empty({ children }) {
+  return <div className="text-center text-sm text-slate-500 italic py-8">{children}</div>;
+}
+
+function QualityPicker({ value, onChange }) {
+  return (
+    <div className="inline-flex rounded-lg border border-slate-700 overflow-hidden">
+      {[1, 2, 3].map((q) => (
+        <button key={q} onClick={() => onChange(q)}
+          className={'px-2.5 py-1 text-xs ' + (num(value) === q ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700')}
+          title={QUALITY_LABEL[q]}>
+          {stars(q)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: PULPIT
+   ========================================================================== */
+function TabPulpit({ state, D, goto }) {
+  const { offer, resources, equipment, wages, finance, lost } = D;
+  const active = SVC_IDS.filter((id) => state.services[id].active);
+  const totalWorkers = Object.values(offer.perWorker).reduce((a, w) => a + w.etaty, 0);
+  const saldoTone = finance.saldoPo < 0 ? 'red' : finance.saldoPo < 5000 ? 'amber' : 'green';
+  const savings = Math.max(0, resources.lines.reduce((a, l) => a + l.units * (priceAtMaxForLine(state, l) - l.autoPrice), 0));
+
+  return (
+    <div>
+      <Panel title={`Runda ${state.meta.round} / ${GAME.RUND}`} hint="Kluczowe wskaźniki bieżącej rundy. Wszystkie liczby wynikają z danych w pozostałych zakładkach.">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <Stat label="Saldo po rundzie" value={pln(finance.saldoPo)} sub={`przed rundą: ${pln(finance.saldoPrzed)}`} tone={saldoTone} />
+          <Stat label="Wynik rundy" value={pln(finance.wynik)} sub={finance.wynik >= 0 ? 'zysk' : 'strata'} tone={finance.wynik >= 0 ? 'green' : 'red'} />
+          <Stat label="Przychody (prognoza)" value={pln(finance.przychody)} sub={`${active.length} aktywnych usług`} tone="sky" />
+          <Stat label="Koszty łącznie" value={pln(finance.koszty)} />
+          <Stat label="Etaty (suma)" value={n1(totalWorkers)} sub="kierowcy wszystkich typów" />
+          <Stat label="Koszt zasobów" value={pln(resources.total)} sub={`oszczędność vs najdroższy: ${pln(savings)}`} />
+          <Stat label="Wynagrodzenia (z ZUS)" value={pln(wages.total)} />
+          <Stat label="Wartość floty (CAPEX)" value={pln(equipment.total)} sub={`jakość ${stars(equipment.quality)}`} />
+        </div>
+        {finance.saldoPo < 0 && (
+          <div className="mt-4 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-sm text-red-200">
+            <span>⚠️</span>
+            <span>Saldo schodzi poniżej zera ({pln(finance.saldoPo)}). Ryzyko uruchomienia <b>droższego kredytu odnawialnego</b>. Ogranicz zakupy, zwróć nadmiar zasobów lub zwiększ przychody.</span>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Prognoza vs realizacja" hint="Porównanie prognozowanego i realnego popytu (uzupełnij realny popyt w zakładce „Utracona sprzedaż”).">
+        {active.length === 0 ? <Empty>Brak aktywnych usług. Włącz usługi w zakładce „Oferta i zatrudnienie”.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-800">
+                <Th>Usługa</Th><Th num>Prognoza</Th><Th num>Realnie</Th><Th num>Obsłużono</Th><Th num>Utracono</Th><Th>Realizacja</Th>
+              </tr></thead>
+              <tbody>
+                {lost.perService.map((p) => {
+                  const ratio = p.real > 0 ? p.served / p.real : 1;
+                  return (
+                    <tr key={p.sid} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                      <Td className="text-slate-200">{p.name}</Td>
+                      <Td num>{n0(p.forecast)}</Td>
+                      <Td num>{n0(p.real)}</Td>
+                      <Td num className="text-emerald-300">{n0(p.served)}</Td>
+                      <Td num className={p.lost > 0 ? 'text-red-300' : 'text-slate-500'}>{n0(p.lost)}</Td>
+                      <Td>
+                        <div className="h-2 bg-slate-800 rounded overflow-hidden w-32">
+                          <div className={'h-full ' + (ratio >= 0.999 ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: Math.min(100, ratio * 100) + '%' }} />
+                        </div>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {lost.lostRevenue > 0 && (
+              <p className="text-sm text-amber-300 mt-3">Szacowana utracona sprzedaż: <b>{pln(lost.lostRevenue)}</b>. Zobacz diagnozę w zakładce „Utracona sprzedaż”.</p>
+            )}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Skróty">
+        <div className="flex flex-wrap gap-2">
+          {[['oferta', 'Zaplanuj ofertę'], ['zasoby', 'Policz zasoby'], ['magazyn', 'Magazyn'], ['finanse', 'Bilans rundy'], ['utrata', 'Diagnoza'], ['historia', 'Zatwierdź rundę']].map(([t, label]) => (
+            <button key={t} onClick={() => goto(t)} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm text-slate-200 border border-slate-700">{label} →</button>
+          ))}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+function priceAtMaxForLine(state, l) {
+  // najdroższy dostawca dla danej pozycji i jakości (do liczenia oszczędności)
+  let max = 0;
+  SUPPLIERS.forEach((s) => { const p = priceAt(state, s, l.rid, l.quality); if (p > max) max = p; });
+  return max;
+}
+
+/* ============================================================================
+   ZAKŁADKA: OFERTA I ZATRUDNIENIE
+   ========================================================================== */
+function TabOferta({ state, update, D }) {
+  const { offer } = D;
+  return (
+    <div>
+      <Panel title="Kalkulator popytu i zatrudnienia"
+        hint="Wybierz aktywne usługi, podaj popyt roczny i wskaźnik sezonowości. Prognoza miesięczna i zapotrzebowanie na pracowników liczą się automatycznie.">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-800">
+              <Th>Aktywna</Th><Th>Usługa</Th><Th num>rbh/usł.</Th><Th num>Popyt roczny</Th>
+              <Th num>Sezonowość</Th><Th num>Prognoza mies.</Th><Th num>rbh łącznie</Th><Th>Pracownik</Th>
+            </tr></thead>
+            <tbody>
+              {SVC_IDS.map((id) => {
+                const s = state.services[id];
+                const ps = offer.perService[id];
+                return (
+                  <tr key={id} className={'border-b border-slate-800/60 ' + (s.active ? 'bg-slate-800/20' : '')}>
+                    <Td>
+                      <input type="checkbox" checked={s.active}
+                        onChange={(e) => update((n) => { n.services[id].active = e.target.checked; })}
+                        className="w-4 h-4 accent-sky-500" />
+                    </Td>
+                    <Td className="text-slate-200 max-w-[260px]">
+                      <div className="font-medium">{SERVICES[id].name}</div>
+                      {SERVICES[id].rbhAssumed && <Badge tone="amber">rbh przyjęte z proporcji km — zweryfikuj</Badge>}
+                    </Td>
+                    <Td num>
+                      {SERVICES[id].rbhAssumed ? (
+                        <input type="number" value={rbhOf(state, id)} onChange={(e) => update((n) => { n.rbhOverride[id] = num(e.target.value); })}
+                          className="w-16 bg-slate-800 border border-amber-600/50 rounded px-2 py-1 text-right tnum text-amber-200" />
+                      ) : ps.rbh}
+                    </Td>
+                    <Td num><div className="w-28 ml-auto"><NumInput value={s.popytRoczny} onChange={(v) => update((n) => { n.services[id].popytRoczny = num(v); })} /></div></Td>
+                    <Td num><div className="w-20 ml-auto"><NumInput step={0.05} value={s.sezonowosc} onChange={(v) => update((n) => { n.services[id].sezonowosc = num(v); })} placeholder="1" /></div></Td>
+                    <Td num className="font-semibold text-sky-300">{n0(ps.eff)}</Td>
+                    <Td num>{n0(ps.rbhTotal)}</Td>
+                    <Td className="text-xs text-slate-400">{WORKERS[SERVICES[id].worker].name.replace('Kierowca krajowy ', '')}</Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <Formula>
+          <div>Prognozowany popyt miesięczny = <b>popyt roczny / 12 × wskaźnik sezonowości</b> (zaokrąglony do pełnych przejazdów).</div>
+          <div>rbh łącznie usługi = prognoza miesięczna × rbh usługi.</div>
+          <div>Zdolność przerobowa: pełny etat = {GAME.RBH_ETAT} rbh/mc, ½ etatu = {GAME.RBH_POL_ETATU} rbh/mc.</div>
+        </Formula>
+      </Panel>
+
+      <Panel title="Rekomendacja zatrudnienia (per typ pracownika)"
+        hint="Liczba pracowników = rbh łącznie / zdolność przerobowa, zaokrąglone w górę. Pamiętaj o wyprzedzeniu 1 rundy na rekrutację i utworzenie stanowiska.">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {Object.keys(WORKERS).map((w) => {
+            const pw = offer.perWorker[w];
+            if (pw.rbh <= 0) return (
+              <div key={w} className="border border-slate-800 rounded-xl p-4 opacity-60">
+                <div className="text-sm text-slate-300">{WORKERS[w].name}</div>
+                <div className="text-xs text-slate-500 mt-1">Brak zapotrzebowania (żadna aktywna usługa).</div>
+              </div>
+            );
+            return (
+              <div key={w} className="border border-slate-700 rounded-xl p-4 bg-slate-900/60">
+                <div className="text-sm font-medium text-slate-100">{WORKERS[w].name}</div>
+                <div className="grid grid-cols-3 gap-3 mt-3">
+                  <div><div className="text-[11px] text-slate-400 uppercase">rbh łącznie</div><div className="text-lg font-semibold tnum">{n0(pw.rbh)}</div></div>
+                  <div><div className="text-[11px] text-slate-400 uppercase">Etaty (wzór)</div><div className="text-lg font-semibold tnum text-sky-300">{pw.strict}</div></div>
+                  <div><div className="text-[11px] text-slate-400 uppercase">Z opcją ½ etatu</div><div className="text-lg font-semibold tnum text-emerald-300">{n1(pw.etaty)}</div></div>
+                </div>
+                <div className="mt-3 text-xs text-slate-400">
+                  Zalecane: <b className="text-slate-200">{pw.full} {pw.full === 1 ? 'pełny etat' : 'pełnych etatów'}{pw.half ? ' + ½ etatu' : ''}</b>{' '}
+                  (pokrycie {n0(pw.etaty * GAME.RBH_ETAT)} rbh).
+                </div>
+                <div className="mt-2"><Badge tone="sky">stanowisko + rekrutacja: zaplanuj w rundzie {Math.max(1, state.meta.round)} na rundę {state.meta.round + 1}</Badge></div>
+              </div>
+            );
+          })}
+        </div>
+        <Formula>
+          <div>Etaty wg wzoru = ⌈rbh łącznie / {GAME.RBH_ETAT}⌉ (pełne etaty).</div>
+          <div>Wariant z ½ etatu = ⌈rbh / {GAME.RBH_POL_ETATU}⌉ / 2 — pozwala dobrać połówkę etatu zamiast całego (taniej).</div>
+        </Formula>
+      </Panel>
+
+      <Panel title="Ceny i rabaty usług" hint="Ustaw cenę sprzedaży i ewentualny rabat — wchodzą do bilansu rundy (Finanse).">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-800"><Th>Usługa</Th><Th num>Cena / przejazd</Th><Th num>Rabat %</Th><Th num>Przychód prognoza</Th></tr></thead>
+            <tbody>
+              {SVC_IDS.filter((id) => state.services[id].active).map((id) => {
+                const s = state.services[id];
+                const rev = offer.perService[id].eff * num(s.cena) * (1 - num(s.rabat) / 100);
+                return (
+                  <tr key={id} className="border-b border-slate-800/60">
+                    <Td className="text-slate-200">{SERVICES[id].name}</Td>
+                    <Td num><div className="w-32 ml-auto"><NumInput value={s.cena} onChange={(v) => update((n) => { n.services[id].cena = num(v); })} suffix="zł" /></div></Td>
+                    <Td num><div className="w-20 ml-auto"><NumInput value={s.rabat} onChange={(v) => update((n) => { n.services[id].rabat = num(v); })} suffix="%" /></div></Td>
+                    <Td num className="font-semibold text-emerald-300">{pln(rev)}</Td>
+                  </tr>
+                );
+              })}
+              {SVC_IDS.filter((id) => state.services[id].active).length === 0 && (
+                <tr><Td className="text-slate-500 italic" >Brak aktywnych usług.</Td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: ZASOBY I ZAKUPY
+   ========================================================================== */
+function TabZasoby({ state, update, D }) {
+  const { resources, equipment, offer } = D;
+  if (resources.active.length === 0) {
+    return <Panel title="Kalkulator zasobów + optymalizator zakupów"><Empty>Najpierw włącz usługi i ustaw popyt w zakładce „Oferta i zatrudnienie”.</Empty></Panel>;
+  }
+  return (
+    <div>
+      <Panel title="Jakość zasobów"
+        hint="Jakość (1☆ niska / 2☆☆ średnia / 3☆☆☆ wysoka) wpływa na cenę oraz zadowolenie klientów. Możesz ustawić domyślną dla wszystkich albo nadpisać per pozycja w tabeli poniżej.">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="text-sm text-slate-300">Domyślna jakość zasobów:</span>
+          <QualityPicker value={state.quality.resourceDefault} onChange={(q) => update((n) => { n.quality.resourceDefault = q; })} />
+          <button className="text-xs text-sky-400 hover:text-sky-300" onClick={() => update((n) => { n.resourceQuality = {}; })}>resetuj nadpisania</button>
+        </div>
+      </Panel>
+
+      <Panel title="Koszyk zakupów — auto-wybór najtańszego dostawcy"
+        hint="Zapotrzebowanie liczone z prognozy; paliwo zaokrąglane w górę do kart 1000 l, punkty do pakietów 1200. Zasoby firmowe (licencje, OC, monitoring, giełda) liczone raz na firmę.">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-800">
+              <Th>Zasób</Th><Th>Zakres</Th><Th>Jakość</Th><Th num>Zapotrzebowanie</Th><Th num>Jednostek</Th>
+              <Th>Dostawca</Th><Th num>Cena / jedn.</Th><Th num>Koszt</Th>
+            </tr></thead>
+            <tbody>
+              {resources.lines.map((l) => (
+                <tr key={l.rid} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                  <Td className="text-slate-200">{l.name}</Td>
+                  <Td>{l.scope === 'firm' ? <Badge tone="slate">1 / firma</Badge> : <Badge tone="sky">× przejazdy</Badge>}</Td>
+                  <Td><QualityPicker value={l.quality} onChange={(q) => update((n) => { n.resourceQuality[l.rid] = q; })} /></Td>
+                  <Td num>
+                    {l.scope === 'firm' ? '1' : <span>{n0(l.rawQty)} {l.unit}</span>}
+                    {l.breakdown && (
+                      <div className="text-[10px] text-slate-500">{l.breakdown.map((b) => `${n0(b.eff)}×${b.per}`).join(' + ')}</div>
+                    )}
+                  </Td>
+                  <Td num>
+                    <span className="font-medium">{n0(l.units)}</span>
+                    {l.salesUnit > 1 && <div className="text-[10px] text-slate-500">{l.salesName}</div>}
+                  </Td>
+                  <Td>
+                    <Select value={l.supplier} onChange={(v) => update((n) => { if (v === '__auto') delete n.supplierChoice[l.rid]; else n.supplierChoice[l.rid] = v; })} className="!py-1 text-xs">
+                      <option value="__auto">Auto: {l.autoSupplier} ({n0(l.autoPrice)})</option>
+                      {SUPPLIERS.map((s) => <option key={s} value={s}>{s} ({n0(priceAt(state, s, l.rid, l.quality))})</option>)}
+                    </Select>
+                    {!l.overridden && <div className="text-[10px] text-emerald-400 mt-0.5">✓ najtańszy</div>}
+                    {l.overridden && l.supplier !== l.autoSupplier && <div className="text-[10px] text-amber-400 mt-0.5">ręcznie (taniej: {l.autoSupplier})</div>}
+                  </Td>
+                  <Td num>{n0(l.unitPrice)}</Td>
+                  <Td num className="font-semibold">{pln(l.cost)}</Td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-slate-700">
+                <Td className="font-semibold text-slate-200" >Razem zasoby</Td>
+                <Td></Td><Td></Td><Td></Td><Td></Td><Td></Td><Td></Td>
+                <Td num className="font-bold text-sky-300 text-base">{pln(resources.total)}</Td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+          <div className="border border-slate-800 rounded-xl p-4">
+            <div className="text-xs uppercase text-slate-400 mb-2">Koszt per dostawca</div>
+            {Object.entries(resources.bySupplier).sort((a, b) => b[1] - a[1]).map(([s, c]) => (
+              <div key={s} className="flex justify-between text-sm py-1 border-b border-slate-800/50 last:border-0">
+                <span className="text-slate-300">{s}</span><span className="tnum font-medium">{pln(c)}</span>
+              </div>
+            ))}
+            <div className="text-[11px] text-slate-500 mt-2">Im mniej dostawców z zapasem na koniec rundy, tym niższy koszt magazynu (50 zł / dostawca).</div>
+          </div>
+          <div className="border border-emerald-700/40 bg-emerald-500/5 rounded-xl p-4">
+            <div className="text-xs uppercase text-emerald-300/80 mb-1">Korzyść z optymalizacji</div>
+            <div className="text-sm text-slate-300">Koszt przy auto-wyborze najtańszego: <b className="text-emerald-300">{pln(resources.autoTotal)}</b></div>
+            <div className="text-sm text-slate-300 mt-1">Twój koszt (z nadpisaniami): <b>{pln(resources.total)}</b></div>
+            {resources.total > resources.autoTotal && <div className="text-xs text-amber-300 mt-2">Możesz zaoszczędzić {pln(resources.total - resources.autoTotal)} wracając do auto-wyboru.</div>}
+          </div>
+        </div>
+        <Formula>
+          <div>Zasób firmowy: ilość = 1 (kupowany raz na firmę, niezależnie od liczby usług, które go wymagają).</div>
+          <div>Zasób per-przejazd: ilość = Σ(prognoza usługi × zapotrzebowanie na przejazd).</div>
+          <div>Paliwo: litry / {GAME.PALIWO_KARTA} → ⌈ ⌉ = liczba kart. Punkty: pkt / {GAME.PUNKTY_PAKIET} → ⌈ ⌉ = liczba pakietów. Przegląd: 1 / przejazd.</div>
+          <div>Najtańszy dostawca wybierany automatycznie dla danej pozycji i jakości spośród {SUPPLIERS.length} dostawców.</div>
+        </Formula>
+      </Panel>
+
+      <Panel title="Flota / sprzęt (CAPEX)" hint="Sprzęt to zasób trwały. Liczba pojazdów = ⌈ rbh usługi / 160 ⌉ (jeden zestaw na pełny etat pracy). Zakup wymaga wyprzedzenia 1 rundy.">
+        <div className="flex items-center gap-3 flex-wrap mb-3">
+          <span className="text-sm text-slate-300">Jakość sprzętu:</span>
+          <QualityPicker value={state.quality.equipmentDefault} onChange={(q) => update((n) => { n.quality.equipmentDefault = q; })} />
+        </div>
+        {equipment.perService.length === 0 ? <Empty>Brak zapotrzebowania na sprzęt.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-800"><Th>Usługa</Th><Th num>Pojazdy</Th><Th>Zestaw sprzętu</Th><Th num>Koszt zestawu</Th><Th num>Koszt łączny</Th></tr></thead>
+              <tbody>
+                {equipment.perService.map((e) => (
+                  <tr key={e.sid} className="border-b border-slate-800/60">
+                    <Td className="text-slate-200">{SERVICES[e.sid].name}</Td>
+                    <Td num className="font-semibold text-sky-300">{e.vehicles}</Td>
+                    <Td className="text-xs text-slate-400">{e.items.map((i) => `${i.name} (${n0(i.price)})`).join(' + ')}</Td>
+                    <Td num>{pln(e.unitCost)}</Td>
+                    <Td num className="font-semibold">{pln(e.cost)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr className="border-t border-slate-700"><Td className="font-semibold">Wartość floty</Td><Td></Td><Td></Td><Td></Td><Td num className="font-bold text-sky-300">{pln(equipment.total)}</Td></tr></tfoot>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: MAGAZYN
+   ========================================================================== */
+function TabMagazyn({ state, update, D }) {
+  const { resources, storage } = D;
+
+  const addFromBasket = () => update((n) => {
+    // dodaj pozycje per-przejazd z koszyka jako potencjalny magazyn (kupione = jednostki)
+    resources.lines.filter((l) => l.scope === 'trip').forEach((l) => {
+      if (l.units <= 0) return;
+      n.inventory.push({ id: uid(), rid: l.rid, supplier: l.supplier, qty: l.units, unitValue: l.unitPrice, bought: l.units, used: 0 });
+    });
+  });
+
+  return (
+    <div>
+      <Panel title="Stany magazynowe"
+        hint="Rejestr niewykorzystanych zasobów. Wpisz ile kupiono i ile zużyto — aplikacja policzy pozostałość, koszt magazynowania (50 zł/dostawca) oraz alternatywę zwrotu (10% wartości) i zarekomenduje tańszą opcję."
+        right={
+          <div className="flex gap-2">
+            <button onClick={addFromBasket} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium">+ Wczytaj z koszyka</button>
+            <button onClick={() => update((n) => { n.inventory.push({ id: uid(), rid: 'paliwo', supplier: SUPPLIERS[0], qty: 0, unitValue: 0, bought: 0, used: 0 }); })}
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">+ Pozycja ręcznie</button>
+          </div>
+        }>
+        {state.inventory.length === 0 ? <Empty>Magazyn pusty. Użyj „Wczytaj z koszyka”, aby przenieść zakupione zasoby per-przejazd, lub dodaj pozycję ręcznie.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-800">
+                <Th>Zasób</Th><Th>Dostawca</Th><Th num>Kupiono</Th><Th num>Zużyto</Th><Th num>Pozostało</Th><Th num>Wartość jedn.</Th><Th num>Wartość poz.</Th><Th></Th>
+              </tr></thead>
+              <tbody>
+                {state.inventory.map((it, idx) => {
+                  const bought = num(it.bought !== undefined ? it.bought : it.qty);
+                  const used = num(it.used);
+                  const left = Math.max(0, bought - used);
+                  return (
+                    <tr key={it.id} className="border-b border-slate-800/60">
+                      <Td>
+                        <Select value={it.rid} onChange={(v) => update((n) => { n.inventory[idx].rid = v; })} className="!py-1 text-xs">
+                          {RES_IDS.map((r) => <option key={r} value={r}>{RESOURCES[r].name}</option>)}
+                        </Select>
+                      </Td>
+                      <Td>
+                        <Select value={it.supplier} onChange={(v) => update((n) => { n.inventory[idx].supplier = v; })} className="!py-1 text-xs">
+                          {SUPPLIERS.map((s) => <option key={s} value={s}>{s}</option>)}
+                        </Select>
+                      </Td>
+                      <Td num><div className="w-20 ml-auto"><NumInput value={bought} onChange={(v) => update((n) => { n.inventory[idx].bought = num(v); n.inventory[idx].qty = Math.max(0, num(v) - num(n.inventory[idx].used)); })} /></div></Td>
+                      <Td num><div className="w-20 ml-auto"><NumInput value={used} onChange={(v) => update((n) => { n.inventory[idx].used = num(v); n.inventory[idx].qty = Math.max(0, num(n.inventory[idx].bought ?? n.inventory[idx].qty) - num(v)); })} /></div></Td>
+                      <Td num className="font-semibold text-sky-300">{n0(left)}</Td>
+                      <Td num><div className="w-24 ml-auto"><NumInput value={it.unitValue} onChange={(v) => update((n) => { n.inventory[idx].unitValue = num(v); })} suffix="zł" /></div></Td>
+                      <Td num>{pln(left * num(it.unitValue))}</Td>
+                      <Td>
+                        <button onClick={() => update((n) => { n.inventory.splice(idx, 1); })} className="text-red-400 hover:text-red-300 text-xs">usuń</button>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      {storage.list.length > 0 && (
+        <Panel title="Decyzja: magazynować czy zwrócić? (per dostawca)"
+          hint="Koszt magazynu naliczany jest ryczałtem 50 zł za każdego dostawcę z zapasem. Zwrot kosztuje 10% wartości zwracanych zasobów. Wybierana jest opcja tańsza.">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-800">
+                <Th>Dostawca</Th><Th num>Wartość zapasu</Th><Th num>Magazyn (50 zł)</Th><Th num>Zwrot (10%)</Th><Th>Rekomendacja</Th><Th num>Koszt</Th>
+              </tr></thead>
+              <tbody>
+                {storage.list.map((g) => (
+                  <tr key={g.supplier} className="border-b border-slate-800/60">
+                    <Td className="text-slate-200">{g.supplier} <span className="text-xs text-slate-500">({g.items.length} poz.)</span></Td>
+                    <Td num>{pln(g.value)}</Td>
+                    <Td num className={g.recommend === 'magazyn' ? 'text-emerald-300 font-semibold' : 'text-slate-400'}>{pln(g.keep)}</Td>
+                    <Td num className={g.recommend === 'zwrot' ? 'text-emerald-300 font-semibold' : 'text-slate-400'}>{pln(g.ret)}</Td>
+                    <Td>{g.recommend === 'magazyn' ? <Badge tone="sky">Magazynuj (taniej)</Badge> : <Badge tone="amber">Zwróć (taniej)</Badge>}</Td>
+                    <Td num className="font-semibold">{pln(g.cheaper)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr className="border-t border-slate-700"><Td className="font-semibold">Łączny koszt (rekomendacja)</Td><Td></Td><Td></Td><Td></Td><Td></Td><Td num className="font-bold text-sky-300">{pln(storage.totalRecommended)}</Td></tr></tfoot>
+            </table>
+          </div>
+          <p className="text-xs text-slate-500 mt-3">
+            Uwaga: zwrot odzyskuje większość wartości, ale zasób trzeba kupić ponownie w kolejnej rundzie. Magazynowanie zachowuje zasób do następnej rundy
+            (stan przechodzi dalej po zatwierdzeniu rundy w zakładce „Historia”).
+          </p>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: FINANSE
+   ========================================================================== */
+function TabFinanse({ state, update, D }) {
+  const { finance, offer } = D;
+  const f = finance;
+  const costRows = [
+    ['Koszt zasobów', f.parts.kosztZasobow],
+    ['Wynagrodzenia (z ZUS pracodawcy)', f.parts.wynagrodzenia],
+    ['Zakup sprzętu / CAPEX', f.parts.capex],
+    ['Magazyn / zwroty', f.parts.magazyn],
+    ['Utrzymanie stanowisk / wyposażenia', f.parts.utrz],
+    ['Reklama', f.parts.reklama],
+    ['Biuro rachunkowe', f.parts.biuro],
+    ['Bank', f.parts.bank],
+  ];
+
+  return (
+    <div>
+      <Panel title="Bilans rundy" hint="Wynik = przychody (popyt obsłużony × cena − rabat) − koszty. Saldo narasta przez 12 rund od kapitału startowego 40 000 zł.">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+          <Stat label="Przychody" value={pln(f.przychody)} tone="green" />
+          <Stat label="Koszty" value={pln(f.koszty)} tone="red" />
+          <Stat label="Wynik rundy" value={pln(f.wynik)} tone={f.wynik >= 0 ? 'green' : 'red'} sub={f.wynik >= 0 ? 'zysk' : 'strata'} />
+          <Stat label="Saldo po rundzie" value={pln(f.saldoPo)} tone={f.saldoPo < 0 ? 'red' : 'sky'} sub={`przed: ${pln(f.saldoPrzed)}`} />
+        </div>
+
+        <div className="flex items-center gap-4 flex-wrap mb-4 text-sm">
+          <label className="flex items-center gap-2 text-slate-300">
+            <input type="checkbox" checked={state.finance.wgRealnego} onChange={(e) => update((n) => { n.finance.wgRealnego = e.target.checked; })} className="w-4 h-4 accent-sky-500" />
+            Licz przychód wg realnego popytu (z zakładki „Utracona sprzedaż”)
+          </label>
+          <label className="flex items-center gap-2 text-slate-300">
+            <input type="checkbox" checked={state.finance.liczCapex} onChange={(e) => update((n) => { n.finance.liczCapex = e.target.checked; })} className="w-4 h-4 accent-sky-500" />
+            Wlicz zakup sprzętu (CAPEX) w tej rundzie
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div>
+            <div className="text-xs uppercase text-emerald-300/80 mb-2">Przychody — usługi</div>
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-800"><Th>Usługa</Th><Th num>Obsł.</Th><Th num>Cena</Th><Th num>Rabat</Th><Th num>Przychód</Th></tr></thead>
+              <tbody>
+                {f.revLines.map((r) => (
+                  <tr key={r.sid} className="border-b border-slate-800/50">
+                    <Td className="text-slate-300 text-xs max-w-[180px]">{SERVICES[r.sid].name}</Td>
+                    <Td num>{n0(r.obsl)}</Td><Td num>{pln(r.cena)}</Td><Td num>{n0(r.rabat * 100)}%</Td>
+                    <Td num className="font-medium text-emerald-300">{pln(r.rev)}</Td>
+                  </tr>
+                ))}
+                {f.revLines.length === 0 && <tr><Td className="text-slate-500 italic">Brak aktywnych usług.</Td></tr>}
+              </tbody>
+            </table>
+          </div>
+
+          <div>
+            <div className="text-xs uppercase text-red-300/80 mb-2">Koszty</div>
+            <table className="w-full text-sm">
+              <tbody>
+                {costRows.map(([label, val]) => (
+                  <tr key={label} className="border-b border-slate-800/50">
+                    <Td className="text-slate-300 text-xs">{label}</Td>
+                    <Td num className="font-medium">{pln(val)}</Td>
+                  </tr>
+                ))}
+                <tr className="border-t border-slate-700"><Td className="font-semibold">Razem koszty</Td><Td num className="font-bold text-red-300">{pln(f.koszty)}</Td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <Formula>
+          <div>Przychód usługi = popyt obsłużony × cena × (1 − rabat%).</div>
+          <div>Wynagrodzenia: brutto × (1 + {Math.round(GAME.ZUS_PRACODAWCY * 100)}% ZUS) dla umowy o pracę; zlecenie bez narzutu. × liczba etatów.</div>
+          <div>Wynik = przychody − koszty. Saldo po = 40 000 + Σ wyników zatwierdzonych rund + wynik bieżącej.</div>
+        </Formula>
+      </Panel>
+
+      <Panel title="Wynagrodzenia (per typ pracownika)" hint="Walidacja: ostrzeżenie gdy wynagrodzenie poniżej minimalnego (4806 zł).">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-800"><Th>Pracownik</Th><Th num>Etaty</Th><Th>Umowa</Th><Th num>Brutto / etat</Th><Th num>Koszt / etat (z ZUS)</Th><Th num>Koszt łączny</Th></tr></thead>
+            <tbody>
+              {D.wages.lines.length === 0 && <tr><Td className="text-slate-500 italic">Brak zaplanowanych pracowników.</Td></tr>}
+              {D.wages.lines.map((l) => (
+                <tr key={l.w} className="border-b border-slate-800/60">
+                  <Td className="text-slate-200">{l.name}</Td>
+                  <Td num>{n1(l.etaty)} <span className="text-[10px] text-slate-500">({l.full}{l.half ? '+½' : ''})</span></Td>
+                  <Td>
+                    <Select value={l.umowa} onChange={(v) => update((n) => { n.wages[l.w].umowa = v; })} className="!py-1 text-xs w-28">
+                      <option value="uop">Umowa o pracę</option>
+                      <option value="zlecenie">Zlecenie</option>
+                    </Select>
+                  </Td>
+                  <Td num>
+                    <div className="w-28 ml-auto"><NumInput value={l.wage} onChange={(v) => update((n) => { n.wages[l.w].wage = num(v); })} suffix="zł" /></div>
+                    {l.belowMin && <div className="text-[10px] text-red-400 mt-0.5">⚠ poniżej min. {n0(l.min)} zł</div>}
+                  </Td>
+                  <Td num>{pln(l.perEtat)} {l.zus > 0 && <span className="text-[10px] text-slate-500">(+19%)</span>}</Td>
+                  <Td num className="font-semibold">{pln(l.cost)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <Panel title="Koszty stałe / operacyjne">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+          <Field label="Reklama / runda"><NumInput value={state.finance.reklama} onChange={(v) => update((n) => { n.finance.reklama = num(v); })} suffix="zł" /></Field>
+          <Field label="Biuro rachunkowe / runda"><NumInput value={state.finance.biuro} onChange={(v) => update((n) => { n.finance.biuro = num(v); })} suffix="zł" /></Field>
+          <Field label="Bank / runda"><NumInput value={state.finance.bank} onChange={(v) => update((n) => { n.finance.bank = num(v); })} suffix="zł" /></Field>
+        </div>
+        <div className="text-xs uppercase text-slate-400 mb-2">Utrzymanie stanowisk / wyposażenia / udogodnień</div>
+        <table className="w-full text-sm">
+          <tbody>
+            {state.finance.utrzymanie.map((u, idx) => (
+              <tr key={u.id} className="border-b border-slate-800/50">
+                <Td><TextInput value={u.name} onChange={(v) => update((n) => { n.finance.utrzymanie[idx].name = v; })} placeholder="Nazwa pozycji" /></Td>
+                <Td num className="w-40"><NumInput value={u.amount} onChange={(v) => update((n) => { n.finance.utrzymanie[idx].amount = num(v); })} suffix="zł" /></Td>
+                <Td className="w-12"><button onClick={() => update((n) => { n.finance.utrzymanie.splice(idx, 1); })} className="text-red-400 hover:text-red-300 text-xs">usuń</button></Td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <button onClick={() => update((n) => { n.finance.utrzymanie.push({ id: uid(), name: '', amount: 0 }); })}
+          className="mt-3 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">+ Dodaj pozycję</button>
+      </Panel>
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: UTRACONA SPRZEDAŻ
+   ========================================================================== */
+function TabUtrata({ state, update, D }) {
+  const { offer, lost } = D;
+  const active = SVC_IDS.filter((id) => state.services[id].active);
+  return (
+    <div>
+      <Panel title="Realny popyt vs prognoza" hint="Wpisz realny popyt zgłoszony przez grę. Pozostaw puste, aby przyjąć prognozę. Aplikacja zdiagnozuje wąskie gardło.">
+        {active.length === 0 ? <Empty>Brak aktywnych usług.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-800"><Th>Usługa</Th><Th num>Prognoza</Th><Th num>Realny popyt</Th><Th num>Pojemność floty</Th><Th num>Obsłużono</Th><Th num>Utracono</Th></tr></thead>
+              <tbody>
+                {lost.perService.map((p) => (
+                  <tr key={p.sid} className="border-b border-slate-800/60">
+                    <Td className="text-slate-200">{p.name}</Td>
+                    <Td num>{n0(p.forecast)}</Td>
+                    <Td num><div className="w-24 ml-auto"><NumInput value={state.services[p.sid].realny} onChange={(v) => update((n) => { n.services[p.sid].realny = v; })} placeholder={String(p.forecast)} /></div></Td>
+                    <Td num>{n0(p.capTrips)}</Td>
+                    <Td num className="text-emerald-300">{n0(p.served)}</Td>
+                    <Td num className={p.lost > 0 ? 'text-red-300 font-semibold' : 'text-slate-500'}>{n0(p.lost)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Diagnoza wąskich gardeł" hint="Co ograniczyło sprzedaż: pracownicy, sprzęt czy konkretny zasób.">
+        {lost.issues.length === 0 ? (
+          <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-4 text-emerald-200 text-sm">
+            <span>✓</span><span>Brak wąskich gardeł — zaplanowane zasoby, sprzęt i pracownicy pokrywają wprowadzony popyt.</span>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {lost.issues.map((i, idx) => {
+              const tone = i.type === 'pracownik' ? 'amber' : i.type === 'sprzęt' ? 'sky' : 'red';
+              const icon = i.type === 'pracownik' ? '👷' : i.type === 'sprzęt' ? '🚛' : '📦';
+              return (
+                <div key={idx} className={'flex items-start gap-3 rounded-lg p-3 border ' + (tone === 'red' ? 'bg-red-500/5 border-red-500/30' : tone === 'amber' ? 'bg-amber-500/5 border-amber-500/30' : 'bg-sky-500/5 border-sky-500/30')}>
+                  <span className="text-lg">{icon}</span>
+                  <div>
+                    <div className="text-sm font-medium text-slate-100">{i.label} <Badge tone={tone}>{i.type}</Badge></div>
+                    <div className="text-xs text-slate-300 mt-0.5">{i.msg}</div>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="mt-3 text-sm text-amber-300">Szacowana utracona sprzedaż (z tytułu floty): <b>{pln(lost.lostRevenue)}</b>.</div>
+          </div>
+        )}
+        <Formula>
+          <div>Pracownik: zapotrzebowanie rbh (Σ realny popyt × rbh usługi) porównane ze zdolnością (etaty × 160).</div>
+          <div>Sprzęt: pojemność floty = ⌊ pojazdy × 160 / rbh ⌋ przejazdów, porównana z realnym popytem.</div>
+          <div>Zasób: zapotrzebowanie przy realnym popycie (zaokrąglone do kart/pakietów) vs liczba kupionych jednostek.</div>
+        </Formula>
+      </Panel>
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: DOSTAWCY (cennik – edytowalny)
+   ========================================================================== */
+function TabDostawcy({ state, update }) {
+  const [q, setQ] = useState(state.quality.resourceDefault);
+  return (
+    <div>
+      <Panel title="Cennik dostawców — edytowalny"
+        hint="Tabela cen zasobów (per jednostka sprzedaży) dla wszystkich 6 dostawców i wybranej jakości. Najtańszy w każdym wierszu jest podświetlony i to on jest wybierany przez optymalizator.">
+        <div className="flex items-center gap-3 flex-wrap mb-4">
+          <span className="text-sm text-slate-300">Pokaż ceny dla jakości:</span>
+          <QualityPicker value={q} onChange={setQ} />
+          <button onClick={() => { if (confirm('Przywrócić ceny seedowe (Bis z instrukcji + ceny referencyjne dla pozostałych)?')) update((n) => { n.supplierPrices = seedSupplierPrices(); }); }}
+            className="text-xs text-sky-400 hover:text-sky-300">przywróć ceny domyślne</button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-800">
+              <Th>Zasób</Th>{SUPPLIERS.map((s) => <Th key={s} num>{s}</Th>)}
+            </tr></thead>
+            <tbody>
+              {RES_IDS.map((rid) => {
+                const best = cheapestSupplier(state, rid, q);
+                return (
+                  <tr key={rid} className="border-b border-slate-800/60">
+                    <Td className="text-slate-200">
+                      {RESOURCES[rid].name}
+                      {RESOURCES[rid].salesName && <span className="block text-[10px] text-slate-500">{RESOURCES[rid].salesName}</span>}
+                    </Td>
+                    {SUPPLIERS.map((s) => {
+                      const val = priceAt(state, s, rid, q);
+                      const isBest = s === best.supplier;
+                      const isKnown = KNOWN_PRICES[s] && KNOWN_PRICES[s][rid];
+                      return (
+                        <Td key={s} num>
+                          <div className="w-24 ml-auto relative">
+                            <input type="number" value={val === 0 ? '' : val}
+                              onChange={(e) => update((n) => { n.supplierPrices[s][rid][q - 1] = num(e.target.value); })}
+                              className={'w-full bg-slate-800/70 border rounded px-2 py-1 text-right tnum text-sm ' + (isBest ? 'border-emerald-500 text-emerald-300' : 'border-slate-700 text-slate-200')} />
+                          </div>
+                          {!isKnown && <div className="text-[9px] text-amber-500/70 text-right mt-0.5">ref.</div>}
+                        </Td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-4 flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-xs text-amber-200">
+          <span>ℹ️</span>
+          <div>
+            <b>O danych:</b> ceny dostawcy <b>Bis</b> pochodzą z instrukcji gry. Dla pozostałych dostawców (DealTag, FullService, InterShop, OfficeShop, Traftixx)
+            wstawiono <b>ceny referencyjne</b> z instrukcji (oznaczone „ref.”) — pliki <code className="bg-slate-950 px-1 rounded">Dostawca*.xlsx</code> nie były dołączone do projektu.
+            Wpisz dokładne ceny z plików gry tutaj, a optymalizator natychmiast je uwzględni.
+          </div>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: HISTORIA
+   ========================================================================== */
+function TabHistoria({ state, update, D, setState }) {
+  const { finance, offer, resources, wages } = D;
+
+  const commitRound = () => {
+    update((n) => {
+      const totalWorkers = Object.values(offer.perWorker).reduce((a, w) => a + w.etaty, 0);
+      n.history.push({
+        round: n.meta.round,
+        przychody: Math.round(finance.przychody),
+        koszty: Math.round(finance.koszty),
+        wynik: Math.round(finance.wynik),
+        saldoPo: Math.round(finance.saldoPo),
+        kosztZasobow: Math.round(resources.total),
+        wynagrodzenia: Math.round(wages.total),
+        etaty: totalWorkers,
+        aktywne: SVC_IDS.filter((id) => n.services[id].active).length,
+      });
+      // przenieś pozostałe zasoby do magazynu na kolejną rundę (zostaw te z rekomendacją „magazyn”)
+      n.meta.round = Math.min(GAME.RUND, n.meta.round + 1);
+      // wyczyść realny popyt na nową rundę
+      SVC_IDS.forEach((id) => { n.services[id].realny = ''; });
+    });
+  };
+
+  const undoLast = () => update((n) => { if (n.history.length) { n.history.pop(); n.meta.round = Math.max(1, n.meta.round - 1); } });
+
+  const exportSummary = () => {
+    const lines = [];
+    lines.push(`REVAS — podsumowanie rundy ${state.meta.round}`);
+    lines.push('='.repeat(40));
+    lines.push(`Przychody:        ${pln(finance.przychody)}`);
+    lines.push(`Koszty:           ${pln(finance.koszty)}`);
+    lines.push(`  - zasoby:       ${pln(finance.parts.kosztZasobow)}`);
+    lines.push(`  - wynagrodzenia:${pln(finance.parts.wynagrodzenia)}`);
+    lines.push(`  - magazyn:      ${pln(finance.parts.magazyn)}`);
+    lines.push(`  - reklama/biuro/bank: ${pln(finance.parts.reklama + finance.parts.biuro + finance.parts.bank)}`);
+    lines.push(`Wynik rundy:      ${pln(finance.wynik)}`);
+    lines.push(`Saldo po rundzie: ${pln(finance.saldoPo)}`);
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `revas-runda-${state.meta.round}.txt`;
+    a.click();
+  };
+
+  return (
+    <div>
+      <Panel title="Zatwierdzenie rundy"
+        hint="Zapisuje bieżący wynik do historii i przechodzi do kolejnej rundy. Saldo narasta, stan magazynu pozostaje w aplikacji."
+        right={
+          <div className="flex gap-2">
+            <button onClick={exportSummary} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Eksport podsumowania</button>
+            <button onClick={commitRound} disabled={state.meta.round >= GAME.RUND} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-medium">Zatwierdź rundę {state.meta.round} →</button>
+          </div>
+        }>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <Stat label="Bieżąca runda" value={`${state.meta.round} / ${GAME.RUND}`} tone="sky" />
+          <Stat label="Wynik do zapisania" value={pln(finance.wynik)} tone={finance.wynik >= 0 ? 'green' : 'red'} />
+          <Stat label="Saldo po" value={pln(finance.saldoPo)} tone={finance.saldoPo < 0 ? 'red' : 'slate'} />
+          <Stat label="Zapisanych rund" value={state.history.length} />
+        </div>
+      </Panel>
+
+      <Panel title="Historia rund" right={state.history.length > 0 && <button onClick={undoLast} className="text-xs text-red-400 hover:text-red-300">cofnij ostatnią</button>}>
+        {state.history.length === 0 ? <Empty>Brak zatwierdzonych rund. Zatwierdź bieżącą rundę, aby rozpocząć śledzenie salda.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-800">
+                <Th num>Runda</Th><Th num>Usługi</Th><Th num>Etaty</Th><Th num>Przychody</Th><Th num>Koszt zasobów</Th><Th num>Wynagrodzenia</Th><Th num>Koszty</Th><Th num>Wynik</Th><Th num>Saldo</Th>
+              </tr></thead>
+              <tbody>
+                {state.history.map((h) => (
+                  <tr key={h.round} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                    <Td num className="font-semibold">{h.round}</Td>
+                    <Td num>{h.aktywne}</Td>
+                    <Td num>{n1(h.etaty)}</Td>
+                    <Td num className="text-emerald-300">{pln(h.przychody)}</Td>
+                    <Td num>{pln(h.kosztZasobow)}</Td>
+                    <Td num>{pln(h.wynagrodzenia)}</Td>
+                    <Td num>{pln(h.koszty)}</Td>
+                    <Td num className={h.wynik >= 0 ? 'text-emerald-300' : 'text-red-300'}>{pln(h.wynik)}</Td>
+                    <Td num className={'font-semibold ' + (h.saldoPo < 0 ? 'text-red-300' : 'text-slate-100')}>{pln(h.saldoPo)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {/* prosty wykres salda */}
+            <div className="mt-5">
+              <div className="text-xs uppercase text-slate-400 mb-2">Saldo w czasie</div>
+              <SaldoChart history={state.history} start={state.meta.startCapital} />
+            </div>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function SaldoChart({ history, start }) {
+  const points = [{ round: 0, saldo: num(start) }, ...history.map((h) => ({ round: h.round, saldo: h.saldoPo }))];
+  const max = Math.max(...points.map((p) => p.saldo), 1);
+  const min = Math.min(...points.map((p) => p.saldo), 0);
+  const range = max - min || 1;
+  return (
+    <div className="flex items-end gap-2 h-40 border-b border-l border-slate-700 pl-2 pb-0">
+      {points.map((p, i) => {
+        const h = ((p.saldo - min) / range) * 100;
+        const zero = ((0 - min) / range) * 100;
+        return (
+          <div key={i} className="flex-1 flex flex-col items-center justify-end h-full" title={pln(p.saldo)}>
+            <div className="text-[10px] text-slate-400 tnum mb-1">{n0(p.saldo / 1000)}k</div>
+            <div className={'w-full rounded-t ' + (p.saldo < 0 ? 'bg-red-500/70' : 'bg-sky-500/70')} style={{ height: Math.max(2, h) + '%' }} />
+            <div className="text-[10px] text-slate-500 mt-1">{p.round === 0 ? 'start' : 'R' + p.round}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ============================================================================
+   IMPORT / EKSPORT
+   ========================================================================== */
+function IOModal({ state, setState, onClose }) {
+  const [text, setText] = useState(JSON.stringify(state, null, 2));
+  const [err, setErr] = useState('');
+  return (
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-slate-900 border border-slate-700 rounded-xl p-5 w-full max-w-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex justify-between items-center mb-3">
+          <h2 className="text-sm font-semibold">Eksport / Import stanu (JSON)</h2>
+          <button onClick={onClose} className="text-slate-400 hover:text-white">✕</button>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
+          className="w-full h-72 bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500" />
+        {err && <div className="text-red-400 text-xs mt-2">{err}</div>}
+        <div className="flex gap-2 mt-3">
+          <button onClick={() => { try { const p = JSON.parse(text); setState(migrate(p)); setErr(''); onClose(); } catch (e) { setErr('Niepoprawny JSON: ' + e.message); } }}
+            className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium">Zastosuj import</button>
+          <button onClick={() => { navigator.clipboard && navigator.clipboard.writeText(text); }}
+            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm border border-slate-700">Kopiuj do schowka</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   APP
+   ========================================================================== */
+const TABS = [
+  ['pulpit', 'Pulpit'],
+  ['oferta', 'Oferta i zatrudnienie'],
+  ['zasoby', 'Zasoby i zakupy'],
+  ['magazyn', 'Magazyn'],
+  ['finanse', 'Finanse'],
+  ['utrata', 'Utracona sprzedaż'],
+  ['dostawcy', 'Dostawcy (cennik)'],
+  ['historia', 'Historia rund'],
 ];
 
-function renderDecisions() {
-  const tbody = document.querySelector("#tbl-decisions tbody");
-  tbody.innerHTML = "";
-  if (!state.decisions.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty">Brak zaplanowanych decyzji</td></tr>`;
-    return;
-  }
-  state.decisions.sort((a, b) => a.turn - b.turn);
-  state.decisions.forEach(d => {
-    const typeDef = DECISION_TYPES.find(t => t.key === d.type) || DECISION_TYPES[0];
-    let targetHtml = "—";
-    if (typeDef.target === "machine") {
-      targetHtml = `<select data-k="target">${state.machines.map(m => `<option value="${m.id}" ${m.id===d.target?"selected":""}>${escapeHtml(m.name)}</option>`).join("")}</select>`;
-    } else if (typeDef.target === "product") {
-      targetHtml = `<select data-k="target">${state.products.map(p => `<option value="${p.id}" ${p.id===d.target?"selected":""}>${escapeHtml(p.name)}</option>`).join("")}</select>`;
-    }
-    const valHtml = typeDef.value
-      ? `<input type="number" data-k="value" value="${d.value}" style="text-align:right">`
-      : `<span class="muted">—</span>`;
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td class="num"><input type="number" data-k="turn" value="${d.turn}" style="text-align:right;width:80px"></td>
-      <td>
-        <select data-k="type">
-          ${DECISION_TYPES.map(t => `<option value="${t.key}" ${t.key===d.type?"selected":""}>${t.label}</option>`).join("")}
-        </select>
-      </td>
-      <td>${targetHtml}</td>
-      <td class="num">${valHtml}</td>
-      <td><input type="text" data-k="note" value="${escapeAttr(d.note || "")}" placeholder="opcjonalne notatki"></td>
-      <td class="row-actions"><button class="btn small danger" data-del>Usuń</button></td>
-    `;
-    tr.querySelectorAll("input,select").forEach(inp => {
-      inp.addEventListener("input", () => {
-        const k = inp.dataset.k;
-        if (k === "turn" || k === "value") d[k] = parseFloat(inp.value) || 0;
-        else d[k] = inp.value;
-        save();
-        if (k === "type") renderDecisions();
-      });
-    });
-    tr.querySelector("[data-del]").addEventListener("click", () => {
-      state.decisions = state.decisions.filter(x => x.id !== d.id);
-      save(); renderDecisions();
-    });
-    tbody.appendChild(tr);
-  });
-}
-document.getElementById("add-decision").addEventListener("click", () => {
-  state.decisions.push({
-    id: uid(),
-    turn: state.cfg.turn + 1,
-    type: "zmień_cenę",
-    target: state.products[0]?.id || null,
-    value: 0,
-    note: "",
-  });
-  save(); renderDecisions();
-});
+function App() {
+  const [state, setState] = useState(loadState);
+  const [tab, setTab] = useState('pulpit');
+  const [io, setIo] = useState(false);
 
-// ----- Forecast engine -----
-function simulate() {
-  const cfg = state.cfg;
-  const startTurn = cfg.turn;
-  const horizon = Math.max(1, Math.min(60, cfg.horizon | 0));
-  const tax = (cfg.tax || 0) / 100;
-  const rate = (cfg.rate || 0) / 100;
+  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }, [state]);
 
-  // Working copies
-  let cash = cfg.cash;
-  let debt = cfg.debt;
-  let products = state.products.map(p => ({...p}));
-  let machines = state.machines.map(m => ({...m}));
-  let employees = {...state.employees};
-  let marketing = {...state.marketing};
-  let fixedTotal = state.fixed.reduce((s,f) => s + (f.amount||0), 0);
+  const update = (fn) => setState((s) => { const n = JSON.parse(JSON.stringify(s)); fn(n); return n; });
 
-  const turns = [];
-  const perProductRows = [];
+  // Wszystkie obliczenia (memoizowane) – jedno źródło prawdy dla wszystkich zakładek
+  const D = useMemo(() => {
+    const offer = computeOffer(state);
+    const resources = computeResources(state, offer);
+    const equipment = computeEquipment(state, offer);
+    const wages = computeWages(state, offer);
+    const storage = computeStorage(state);
+    const finance = computeFinance(state, offer, resources, equipment, wages, storage);
+    const lost = computeLostSales(state, offer, resources, equipment);
+    return { offer, resources, equipment, wages, storage, finance, lost };
+  }, [state]);
 
-  for (let i = 0; i < horizon; i++) {
-    const turn = startTurn + i;
+  const tabProps = { state, update, setState, D, goto: setTab };
 
-    // Apply decisions for this turn
-    const todays = state.decisions.filter(d => d.turn === turn);
-    let capex = 0;
-    for (const d of todays) {
-      switch (d.type) {
-        case "kup_maszynę": {
-          const m = machines.find(x => x.id === d.target);
-          if (m && !m.owned) {
-            m.owned = true;
-            m.purchasedTurn = turn;
-            capex += m.cost || 0;
-          }
-          break;
-        }
-        case "zmień_cenę": {
-          const p = products.find(x => x.id === d.target);
-          if (p) p.price = d.value;
-          break;
-        }
-        case "zmień_popyt": {
-          const p = products.find(x => x.id === d.target);
-          if (p) p.demand = d.value;
-          break;
-        }
-        case "zatrudnij":
-          employees.count = Math.max(0, employees.count + d.value);
-          break;
-        case "marketing":
-          marketing.spend = Math.max(0, d.value);
-          break;
-        case "kredyt":
-          cash += d.value;
-          debt += d.value;
-          break;
-        case "spłata":
-          cash -= d.value;
-          debt = Math.max(0, debt - d.value);
-          break;
-      }
-    }
+  return (
+    <div className="min-h-screen">
+      {/* HEADER */}
+      <header className="sticky top-0 z-40 bg-slate-900/90 backdrop-blur border-b border-slate-800">
+        <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-500 to-emerald-500 grid place-items-center font-bold text-slate-900">R</div>
+            <div>
+              <h1 className="text-base font-semibold leading-tight">REVAS · Centrum dowodzenia</h1>
+              <p className="text-[11px] text-slate-400">Symulacja biznesowa — branża TSL / transport</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="text-right">
+              <div className="text-[11px] text-slate-400 uppercase">Saldo · Runda {state.meta.round}/{GAME.RUND}</div>
+              <div className={'text-lg font-semibold tnum ' + (D.finance.saldoPo < 0 ? 'text-red-400' : 'text-emerald-400')}>{pln(D.finance.saldoPo)}</div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setIo(true)} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">JSON</button>
+              <button onClick={() => { if (confirm('Zresetować wszystkie dane do stanu początkowego?')) setState(defaultState()); }}
+                className="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs">Reset</button>
+            </div>
+          </div>
+        </div>
+        {/* TABS */}
+        <nav className="max-w-[1500px] mx-auto px-2 sm:px-4 flex gap-1 overflow-x-auto">
+          {TABS.map(([id, label]) => (
+            <button key={id} onClick={() => setTab(id)}
+              className={'px-3.5 py-2.5 text-sm whitespace-nowrap border-b-2 transition-colors ' +
+                (tab === id ? 'border-sky-500 text-sky-300 font-medium' : 'border-transparent text-slate-400 hover:text-slate-200')}>
+              {label}
+            </button>
+          ))}
+        </nav>
+      </header>
 
-    // Active machines this turn (owned and within lifespan)
-    const activeMachines = machines.filter(m => m.owned && turn >= m.purchasedTurn && (m.lifespan ? (turn - m.purchasedTurn) < m.lifespan : true));
-    const totalCapacity = activeMachines.reduce((s,m) => s + (m.capacity||0), 0);
-    const maintenance = activeMachines.reduce((s,m) => s + (m.maintenance||0), 0);
+      <main className="max-w-[1500px] mx-auto px-4 sm:px-6 py-6">
+        {tab === 'pulpit' && <TabPulpit {...tabProps} />}
+        {tab === 'oferta' && <TabOferta {...tabProps} />}
+        {tab === 'zasoby' && <TabZasoby {...tabProps} />}
+        {tab === 'magazyn' && <TabMagazyn {...tabProps} />}
+        {tab === 'finanse' && <TabFinanse {...tabProps} />}
+        {tab === 'utrata' && <TabUtrata {...tabProps} />}
+        {tab === 'dostawcy' && <TabDostawcy {...tabProps} />}
+        {tab === 'historia' && <TabHistoria {...tabProps} />}
 
-    // Marketing boost
-    let boost = 0;
-    if (marketing.maxBoost > 0 && marketing.reference > 0) {
-      boost = Math.min(marketing.maxBoost, marketing.maxBoost * (marketing.spend / marketing.reference));
-    }
-    const boostMul = 1 + boost / 100;
+        <footer className="text-center text-xs text-slate-600 py-6 mt-4 border-t border-slate-800">
+          Narzędzie edukacyjne do gry REVAS. Dane przechowywane lokalnie w przeglądarce (localStorage). Kapitał startowy {pln(GAME.KAPITAL_START)} · 12 rund.
+        </footer>
+      </main>
 
-    // Determine demand per product, then allocate machine capacity proportionally
-    const demands = products.map(p => ({
-      p,
-      effDemand: Math.max(0, (p.demand || 0) * boostMul),
-      cap: Math.max(0, p.maxProd || 0),
-    }));
-    const totalDemand = demands.reduce((s,d) => s + Math.min(d.effDemand, d.cap), 0);
-
-    // Labour capacity
-    const labourCap = employees.count * employees.productivity;
-
-    // Global limit = min(totalCapacity, labourCap, totalDemand)
-    const globalLimit = Math.min(totalCapacity || Infinity, labourCap || Infinity, totalDemand);
-    const ratio = totalDemand > 0 ? globalLimit / totalDemand : 0;
-
-    let revenue = 0;
-    let varCost = 0;
-    for (const d of demands) {
-      const raw = Math.min(d.effDemand, d.cap);
-      const sold = raw * ratio;
-      const r = sold * d.p.price;
-      const c = sold * d.p.unitCost;
-      revenue += r;
-      varCost += c;
-      perProductRows.push({
-        turn,
-        name: d.p.name,
-        demand: d.effDemand,
-        cap: Math.min(d.cap, raw),
-        sold,
-        revenue: r,
-        varCost: c,
-        margin: r - c,
-      });
-    }
-
-    const wages = employees.count * employees.cost;
-    const mktSpend = marketing.spend;
-    const interest = debt * rate;
-
-    const gross = revenue - varCost - wages - mktSpend - maintenance - fixedTotal - interest;
-    const taxDue = gross > 0 ? gross * tax : 0;
-    const net = gross - taxDue;
-    const cashFlow = net - capex;
-    cash += cashFlow;
-
-    turns.push({
-      turn, revenue, varCost, wages, mktSpend, maintenance, fixedTotal, interest, capex, tax: taxDue, net, cashFlow, cash, debt,
-      production: globalLimit,
-      capacity: totalCapacity, labourCap,
-    });
-  }
-
-  return { turns, perProductRows };
+      {io && <IOModal state={state} setState={setState} onClose={() => setIo(false)} />}
+    </div>
+  );
 }
 
-function renderForecast() {
-  const sim = simulate();
-  const tbody = document.querySelector("#tbl-forecast tbody");
-  tbody.innerHTML = "";
-  if (!sim.turns.length) {
-    tbody.innerHTML = `<tr><td colspan="15" class="empty">Brak danych do prognozy</td></tr>`;
-  } else {
-    const maxCash = Math.max(1, ...sim.turns.map(t => Math.abs(t.cash)));
-    sim.turns.forEach(t => {
-      const tr = document.createElement("tr");
-      const cashWidth = Math.min(100, (Math.abs(t.cash) / maxCash) * 100);
-      tr.innerHTML = `
-        <td class="num">${t.turn}</td>
-        <td class="num">${fmt(t.revenue)}</td>
-        <td class="num">${fmt(t.varCost)}</td>
-        <td class="num">${fmt(t.wages)}</td>
-        <td class="num">${fmt(t.mktSpend)}</td>
-        <td class="num">${fmt(t.maintenance)}</td>
-        <td class="num">${fmt(t.fixedTotal)}</td>
-        <td class="num">${fmt(t.interest)}</td>
-        <td class="num ${t.capex > 0 ? "warn" : ""}">${fmt(t.capex)}</td>
-        <td class="num">${fmt(t.tax)}</td>
-        <td class="num ${t.net >= 0 ? "good" : "bad"}">${fmt(t.net)}</td>
-        <td class="num ${t.cashFlow >= 0 ? "good" : "bad"}">${fmt(t.cashFlow)}</td>
-        <td class="num ${t.cash >= 0 ? "good" : "bad"}"><strong>${fmt(t.cash)}</strong></td>
-        <td class="num">${fmt(t.debt)}</td>
-        <td><div class="bar ${t.cash >= 0 ? "pos" : "neg"}"><span style="width:${cashWidth}%"></span></div></td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
-
-  // KPI row
-  const kpi = document.getElementById("kpi-row");
-  if (sim.turns.length) {
-    const totalRev = sim.turns.reduce((s,t) => s + t.revenue, 0);
-    const totalNet = sim.turns.reduce((s,t) => s + t.net, 0);
-    const totalCF = sim.turns.reduce((s,t) => s + t.cashFlow, 0);
-    const endCash = sim.turns[sim.turns.length-1].cash;
-    const endDebt = sim.turns[sim.turns.length-1].debt;
-    const minCash = Math.min(...sim.turns.map(t => t.cash));
-    const minCashTurn = sim.turns.find(t => t.cash === minCash);
-    const avgMargin = totalRev > 0 ? totalNet / totalRev : 0;
-    const breakEvenTurn = sim.turns.find(t => t.net > 0);
-    kpi.innerHTML = `
-      <div class="kpi"><div class="label">Łączny przychód</div><div class="value">${fmt(totalRev)}</div><div class="sub">${sim.turns.length} tur</div></div>
-      <div class="kpi"><div class="label">Łączny zysk netto</div><div class="value ${totalNet>=0?"good":"bad"}">${fmt(totalNet)}</div><div class="sub">marża netto ${pct(avgMargin)}</div></div>
-      <div class="kpi"><div class="label">Suma cash flow</div><div class="value ${totalCF>=0?"good":"bad"}">${fmt(totalCF)}</div><div class="sub">w okresie prognozy</div></div>
-      <div class="kpi"><div class="label">Gotówka na koniec</div><div class="value ${endCash>=0?"good":"bad"}">${fmt(endCash)}</div><div class="sub">tura ${sim.turns[sim.turns.length-1].turn}</div></div>
-      <div class="kpi"><div class="label">Minimum gotówki</div><div class="value ${minCash>=0?"good":"bad"}">${fmt(minCash)}</div><div class="sub">tura ${minCashTurn?.turn ?? "—"}</div></div>
-      <div class="kpi"><div class="label">Dług końcowy</div><div class="value ${endDebt>0?"warn":""}">${fmt(endDebt)}</div><div class="sub">stopa ${state.cfg.rate}%/tura</div></div>
-      <div class="kpi"><div class="label">Pierwsza tura z zyskiem</div><div class="value">${breakEvenTurn ? breakEvenTurn.turn : "—"}</div><div class="sub">próg rentowności</div></div>
-    `;
-  } else {
-    kpi.innerHTML = "";
-  }
-
-  // Per-product table
-  const pp = document.querySelector("#tbl-fore-products tbody");
-  pp.innerHTML = "";
-  if (!sim.perProductRows.length) {
-    pp.innerHTML = `<tr><td colspan="8" class="empty">Brak danych</td></tr>`;
-  } else {
-    sim.perProductRows.forEach(r => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td class="num">${r.turn}</td>
-        <td>${escapeHtml(r.name)}</td>
-        <td class="num">${fmt(r.demand, 1)}</td>
-        <td class="num">${fmt(r.cap, 1)}</td>
-        <td class="num">${fmt(r.sold, 1)}</td>
-        <td class="num">${fmt(r.revenue)}</td>
-        <td class="num">${fmt(r.varCost)}</td>
-        <td class="num ${r.margin>=0?"good":"bad"}">${fmt(r.margin)}</td>
-      `;
-      pp.appendChild(tr);
-    });
-  }
-}
-
-// ----- Export / Import -----
-const ioPanel = document.getElementById("io-panel");
-document.getElementById("btnExport").addEventListener("click", () => {
-  document.getElementById("io-title").textContent = "Eksport JSON — skopiuj treść poniżej";
-  document.getElementById("io-area").value = JSON.stringify(state, null, 2);
-  ioPanel.style.display = "block";
-  ioPanel.scrollIntoView({ behavior: "smooth" });
-});
-document.getElementById("btnImport").addEventListener("click", () => {
-  document.getElementById("io-title").textContent = "Import JSON — wklej i kliknij 'Zastosuj import'";
-  document.getElementById("io-area").value = "";
-  ioPanel.style.display = "block";
-  ioPanel.scrollIntoView({ behavior: "smooth" });
-});
-document.getElementById("io-apply").addEventListener("click", () => {
-  try {
-    const parsed = JSON.parse(document.getElementById("io-area").value);
-    state = parsed;
-    save();
-    renderAll();
-    ioPanel.style.display = "none";
-  } catch (e) {
-    alert("Niepoprawny JSON: " + e.message);
-  }
-});
-document.getElementById("io-close").addEventListener("click", () => {
-  ioPanel.style.display = "none";
-});
-document.getElementById("btnReset").addEventListener("click", () => {
-  if (confirm("Zresetować wszystkie dane?")) {
-    state = defaultState();
-    save();
-    renderAll();
-  }
-});
-
-// ----- helpers -----
-function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-}
-function escapeAttr(s) { return escapeHtml(s); }
-
-// ----- Init -----
-function renderAll() {
-  renderConfig();
-  renderProducts();
-  renderMachines();
-  renderOps();
-  renderDecisions();
-  renderForecast();
-}
-renderAll();
-
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
 </script>
 </body>
 </html>
