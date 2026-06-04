@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SAP — System Antyplagiatowy (demo)</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --panel-2: #f8fafc;
+    --border: #dbe2ea;
+    --text: #1f2a36;
+    --muted: #64748b;
+    --accent: #1b4f8a;
+    --accent-2: #2563eb;
+    --good: #15803d;
+    --good-bg: #dcfce7;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --bad: #b91c1c;
+    --bad-bg: #fee2e2;
+    --shadow: 0 1px 3px rgba(15,42,54,.08), 0 1px 2px rgba(15,42,54,.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  a { color: var(--accent-2); }
+  button { font-family: inherit; }
+
+  /* ---------- Layout ---------- */
+  header.topbar {
+    background: var(--accent);
+    color: #fff;
+    padding: 10px 22px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: var(--shadow);
+    position: sticky; top: 0; z-index: 50;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .logo {
+    width: 34px; height: 34px; border-radius: 7px;
+    background: #fff; color: var(--accent);
+    display: grid; place-items: center; font-weight: 800; font-size: 16px;
+  }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .2px; }
+  .brand small { display: block; color: #c7d7ec; font-weight: 400; font-size: 11.5px; }
+  .userbox { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+  .role-pill {
+    background: rgba(255,255,255,.15); padding: 3px 10px; border-radius: 20px;
+    font-size: 12px; border: 1px solid rgba(255,255,255,.25);
+  }
+  .btn {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    padding: 8px 14px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 500;
+    transition: .12s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel-2); }
+  .btn.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  .btn.primary:hover { background: #1d4ed8; }
+  .btn.ghost { background: transparent; border-color: rgba(255,255,255,.4); color: #fff; }
+  .btn.ghost:hover { background: rgba(255,255,255,.12); }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .layout { display: flex; min-height: calc(100vh - 54px); }
+  nav.side {
+    width: 230px; background: var(--panel); border-right: 1px solid var(--border);
+    padding: 14px 10px; flex-shrink: 0;
+  }
+  nav.side .group { color: var(--muted); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .6px; margin: 14px 12px 6px; }
+  nav.side button {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    background: transparent; border: 0; text-align: left; padding: 9px 12px;
+    border-radius: 7px; cursor: pointer; color: var(--text); font-size: 13.5px; font-weight: 500;
+  }
+  nav.side button:hover { background: var(--panel-2); }
+  nav.side button.active { background: #e8f0fb; color: var(--accent); }
+  nav.side button .ic { width: 18px; text-align: center; }
+  main { flex: 1; padding: 24px 28px; max-width: 1280px; }
+
+  /* ---------- Generic ---------- */
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; gap: 12px; }
+  .page-head h2 { margin: 0; font-size: 22px; font-weight: 650; }
+  .page-head p { margin: 4px 0 0; color: var(--muted); }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 18px;
+  }
+  .grid { display: grid; gap: 16px; }
+  .cards-4 { grid-template-columns: repeat(4, 1fr); }
+  .cards-3 { grid-template-columns: repeat(3, 1fr); }
+  .cards-2 { grid-template-columns: 1.4fr 1fr; }
+  @media (max-width: 1000px) { .cards-4 { grid-template-columns: repeat(2,1fr);} .cards-2,.cards-3{grid-template-columns:1fr;} }
+
+  .stat { display: flex; flex-direction: column; gap: 4px; }
+  .stat .label { color: var(--muted); font-size: 12.5px; }
+  .stat .value { font-size: 26px; font-weight: 700; }
+  .stat .sub { font-size: 12px; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  tbody tr:hover { background: var(--panel-2); }
+
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+  .badge.dot::before { content:""; width:7px; height:7px; border-radius:50%; background: currentColor; }
+  .b-new { background:#e8f0fb; color: var(--accent); }
+  .b-proc { background: var(--warn-bg); color: var(--warn); }
+  .b-done { background: var(--good-bg); color: var(--good); }
+  .b-acc { background: var(--good-bg); color: var(--good); }
+  .b-rej { background: var(--bad-bg); color: var(--bad); }
+  .b-rev { background: var(--warn-bg); color: var(--warn); }
+
+  /* ---------- Login ---------- */
+  .login-wrap { min-height: 100vh; display: grid; place-items: center;
+    background: linear-gradient(135deg, #1b4f8a, #0f3a6b); padding: 20px; }
+  .login-card { background: #fff; border-radius: 14px; padding: 34px; width: 100%; max-width: 420px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .login-card .logo-lg { width: 56px; height: 56px; border-radius: 12px; background: var(--accent);
+    color:#fff; display:grid; place-items:center; font-weight:800; font-size:24px; margin: 0 auto 14px; }
+  .login-card h2 { text-align: center; margin: 0 0 4px; }
+  .login-card .subtitle { text-align: center; color: var(--muted); margin: 0 0 22px; font-size: 13px; }
+  .field { margin-bottom: 14px; }
+  .field label { display:block; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; color: #334155; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+    background: #fff; color: var(--text);
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid #bfdbfe; border-color: var(--accent-2); }
+  .role-choices { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 18px; }
+  .role-choices button { padding: 10px 6px; border: 1px solid var(--border); border-radius: 9px; background:#fff;
+    cursor:pointer; font-size:12.5px; font-weight:600; display:flex; flex-direction:column; gap:6px; align-items:center; }
+  .role-choices button.sel { border-color: var(--accent-2); background:#eff6ff; color: var(--accent); }
+  .role-choices .ic { font-size: 20px; }
+
+  /* ---------- Upload ---------- */
+  .dropzone { border: 2px dashed var(--border); border-radius: 12px; padding: 38px; text-align: center;
+    background: var(--panel-2); transition: .15s; cursor: pointer; }
+  .dropzone.drag { border-color: var(--accent-2); background: #eff6ff; }
+  .dropzone .ic { font-size: 40px; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+
+  /* ---------- Report ---------- */
+  .report-grid { display: grid; grid-template-columns: 1fr 340px; gap: 18px; align-items: start; }
+  @media (max-width: 1100px){ .report-grid{ grid-template-columns: 1fr; } }
+  .doc-view { background:#fff; border:1px solid var(--border); border-radius:10px; padding: 26px 30px;
+    box-shadow: var(--shadow); max-height: 72vh; overflow:auto; }
+  .doc-view h3.doc-title { margin-top: 0; }
+  .doc-view p { margin: 0 0 12px; text-align: justify; }
+  mark { padding: 1px 1px; border-radius: 3px; cursor: help; }
+  .prp-meter { margin: 10px 0; }
+  .prp-meter .top { display:flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; }
+  .prp-meter .bar { height: 10px; border-radius: 6px; background: var(--panel-2); overflow:hidden; border:1px solid var(--border); }
+  .prp-meter .fill { height: 100%; border-radius: 6px; }
+  .src-item { display:flex; align-items:center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .src-swatch { width: 14px; height: 14px; border-radius: 4px; flex-shrink:0; }
+  .src-item .grow { flex: 1; min-width: 0; }
+  .src-item .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src-item .meta { color: var(--muted); font-size: 11.5px; }
+  .src-item .pct { font-weight: 700; }
+  .legend { display:flex; gap: 14px; flex-wrap: wrap; font-size:12px; color: var(--muted); margin-bottom: 10px; }
+  .frag { padding: 9px 12px; border:1px solid var(--border); border-radius: 8px; margin-bottom:8px; background: var(--panel-2); font-size: 12.5px; }
+  .frag .words { color: var(--muted); font-size: 11.5px; }
+
+  .tabbar { display:flex; gap: 6px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tabbar button { background: transparent; border:0; border-bottom: 2px solid transparent; padding: 9px 14px;
+    cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+  .tabbar button.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .notice { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; display:flex; gap:10px; }
+  .notice.warn { background: var(--warn-bg); color: #7c4a02; }
+  .notice.bad { background: var(--bad-bg); color: var(--bad); }
+  .notice.ok { background: var(--good-bg); color: var(--good); }
+
+  .kv { display:flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv .k { color: var(--muted); }
+  .muted { color: var(--muted); }
+  .spinner { width: 18px; height: 18px; border: 3px solid #cbd5e1; border-top-color: var(--accent-2);
+    border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg);} }
+  .flex { display:flex; align-items:center; gap: 10px; }
+  .between { justify-content: space-between; }
+  .wrap { flex-wrap: wrap; }
+  .gap-s { gap: 6px; }
+  .mt { margin-top: 14px; }
+  .right { text-align: right; }
+
+  @media print {
+    header.topbar, nav.side, .tabbar, .no-print { display: none !important; }
+    main { padding: 0; max-width: none; }
+    .doc-view { max-height: none; overflow: visible; border:0; box-shadow:none; }
+    body { background:#fff; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* ===========================================================================
+   SAP — System Antyplagiatowy (demonstracja, wzorowana na JSA)
+   Cała logika analizy działa po stronie przeglądarki — to samodzielne demo
+   algorytmu opisanego w backendzie (shingling/n-gramy, Jaccard, kosinus,
+   PRP1/PRP2, akty prawne, wykrywanie manipulacji).
+   =========================================================================== */
+
+/* ----------------------------- DANE DEMO --------------------------------- */
+// Wewnętrzna baza referencyjna (uproszczona) — wcześniej zgłoszone prace,
+// fragmenty internetowe i akty prawne.
+const REFERENCE_CORPUS = [
+  {
+    id: "src-101", type: "internal", color: "#ef4444",
+    title: "Praca dyplomowa: \"Sieci neuronowe w klasyfikacji obrazów\" (2021)",
+    author: "J. Kowalski", origin: "Baza wewnętrzna uczelni",
+    text: `Sztuczne sieci neuronowe stanowią jeden z najważniejszych modeli uczenia maszynowego. Inspirowane są budową biologicznego układu nerwowego i składają się z połączonych ze sobą neuronów ułożonych w warstwy. Proces uczenia polega na iteracyjnym dostosowywaniu wag połączeń w taki sposób, aby minimalizować wartość funkcji straty. Algorytm propagacji wstecznej umożliwia efektywne obliczanie gradientów funkcji kosztu względem poszczególnych parametrów modelu.`
+  },
+  {
+    id: "src-102", type: "web", color: "#0ea5e9",
+    title: "Wikipedia — Uczenie maszynowe",
+    author: "—", origin: "Źródło internetowe",
+    text: `Uczenie maszynowe jest poddziedziną sztucznej inteligencji zajmującą się algorytmami, które poprawiają swoje działanie na podstawie doświadczenia. W uczeniu nadzorowanym model trenowany jest na danych opatrzonych etykietami, natomiast w uczeniu nienadzorowanym algorytm samodzielnie wyszukuje strukturę w danych. Jakość modelu ocenia się na zbiorze testowym, który nie był wykorzystywany podczas treningu.`
+  },
+  {
+    id: "src-103", type: "internal", color: "#a855f7",
+    title: "Praca dyplomowa: \"Przetwarzanie języka naturalnego\" (2020)",
+    author: "A. Nowak", origin: "Baza wewnętrzna uczelni",
+    text: `Przetwarzanie języka naturalnego umożliwia komputerom analizę i generowanie tekstu w języku ludzkim. Reprezentacje wektorowe słów, takie jak word2vec, odwzorowują znaczenie wyrazów w przestrzeni wielowymiarowej. Modele oparte na architekturze transformer wykorzystują mechanizm uwagi, który pozwala uchwycić zależności pomiędzy odległymi fragmentami tekstu.`
+  },
+  {
+    id: "src-200", type: "legal", color: "#f59e0b",
+    title: "Ustawa Prawo o szkolnictwie wyższym i nauce (Dz.U. 2018)",
+    author: "—", origin: "Akt prawny",
+    text: `Praca dyplomowa jest samodzielnym opracowaniem zagadnienia naukowego lub artystycznego albo dokonaniem artystycznym prezentującym ogólną wiedzę i umiejętności studenta związane ze studiami na danym kierunku, poziomie i profilu oraz umiejętności samodzielnego analizowania i wnioskowania. Pracę dyplomową może stanowić w szczególności praca pisemna, opublikowany artykuł, praca projektowa lub praca konstrukcyjna.`
+  }
+];
+
+// Przykładowa praca z wbudowanymi zapożyczeniami + manipulacjami,
+// aby demo "z pudełka" pokazywało pełen raport.
+const SAMPLE_THESIS = `Wprowadzenie do tematyki uczenia maszynowego
+
+Uczenie maszynowe jest poddziedziną sztucznej inteligencji zajmującą się algorytmami, które poprawiają swoje działanie na podstawie doświadczenia. W niniejszej pracy skupiono się na zastosowaniu metod głębokiego uczenia do problemu klasyfikacji.
+
+Sztuczne sieci neuronowe stanowią jeden z najważniejszych modeli uczenia maszynowego. Inspirowane są budową biologicznego układu nerwowego i składają się z połączonych ze sobą neuronów ułożonych w warstwy. Własny wkład autora polega na porównaniu trzech architektur na autorskim zbiorze danych.
+
+Modele oparte na architekturze transformer wykorzystują mechanizm uwagi, który pozwala uchwycić zależności pomiędzy odległymi fragmentami tekstu. W eksperymentach wykorzystano implementację w języku Python.
+
+Zgodnie z obowiązującymi przepisami praca dyplomowa jest samodzielnym opracowaniem zagadnienia naukowego lub artystycznego albo dokonaniem artystycznym prezentującym ogólną wiedzę i umiejętności studenta związane ze studiami na danym kierunku.
+
+Pоdsumowanie i wnioski końcowe zawierają omówienie uzyskanych rezultatów oraz propozycje dalszych kierunków badań w obszarze sztucznej inteligencji.`;
+
+// Lista prac w systemie (dashboard).
+let WORKS = [
+  { id:"W-2026-0007", title:"Uczenie maszynowe w klasyfikacji obrazów medycznych", author:"Marcin Hełka",
+    promotor:"dr hab. E. Wójcik", unit:"Wydział Informatyki", date:"2026-06-02", status:"done",
+    prp1: 18.4, prp2: 6.1, legal: 3.2, decision:null, isSample:true },
+  { id:"W-2026-0006", title:"Analiza algorytmów grafowych w logistyce", author:"K. Lewandowski",
+    promotor:"dr hab. E. Wójcik", unit:"Wydział Informatyki", date:"2026-05-28", status:"done",
+    prp1: 7.9, prp2: 1.2, legal: 1.0, decision:"accepted" },
+  { id:"W-2026-0005", title:"Systemy rekomendacyjne w e-commerce", author:"P. Zielińska",
+    promotor:"prof. M. Kamiński", unit:"Wydział Zarządzania", date:"2026-05-20", status:"processing",
+    prp1: null, prp2: null, legal: null, decision:null },
+  { id:"W-2026-0004", title:"Bezpieczeństwo aplikacji webowych", author:"T. Mazur",
+    promotor:"prof. M. Kamiński", unit:"Wydział Informatyki", date:"2026-05-12", status:"done",
+    prp1: 41.7, prp2: 19.8, legal: 2.1, decision:"revise" },
+  { id:"W-2026-0003", title:"Metody numeryczne w inżynierii", author:"A. Krawczyk",
+    promotor:"dr inż. S. Nowicki", unit:"Wydział Mechaniczny", date:"2026-05-04", status:"new",
+    prp1: null, prp2: null, legal: null, decision:null },
+];
+
+const USERS = {
+  student:  { name:"Marcin Hełka",        role:"student",  roleLabel:"Student" },
+  promotor: { name:"dr hab. Ewa Wójcik",  role:"promotor", roleLabel:"Promotor" },
+  admin:    { name:"mgr Anna Admin",      role:"admin",    roleLabel:"Administrator" },
+};
+
+/* =====================================================================
+   ALGORYTM ANALIZY PODOBIEŃSTWA
+   ===================================================================== */
+
+// Mapa homoglifów: cyrylica / greka -> łacina (podzbiór najczęstszych).
+const HOMOGLYPHS = {
+  'а':'a','е':'e','о':'o','с':'c','р':'p','х':'x','у':'y','к':'k','м':'m','н':'h','т':'t','в':'b',
+  'А':'A','Е':'E','О':'O','С':'C','Р':'P','Х':'X','У':'Y','К':'K','М':'M','Н':'H','Т':'T','В':'B',
+  'і':'i','ѕ':'s','ј':'j','ԁ':'d','ɡ':'g',
+  'α':'a','ο':'o','ρ':'p','ε':'e','ν':'v','τ':'t','κ':'k','Α':'A','Β':'B','Ε':'E','Ζ':'Z','Η':'H'
+};
+// Znaki o zerowej szerokości i inne podejrzane białe znaki.
+const ZERO_WIDTH = /[​‌‍⁠﻿]/g;
+const SUSPICIOUS_SPACES = /[  -   　]/g; // m.in. mikrospacje
+const SOFT_HYPHEN = /­/g;
+
+// Wykrywanie prób manipulacji tekstem.
+function detectManipulation(raw){
+  const findings = [];
+  const homo = {};
+  for (const ch of raw){ if (HOMOGLYPHS[ch]) homo[ch] = (homo[ch]||0)+1; }
+  const homoCount = Object.values(homo).reduce((a,b)=>a+b,0);
+  if (homoCount) findings.push({ type:"Homoglify (obce alfabety)", severity:"bad", count: homoCount,
+    detail: "Podmienione znaki: " + Object.entries(homo).map(([c,n])=>`„${c}”×${n}`).join(", ") });
+
+  const zw = (raw.match(ZERO_WIDTH)||[]).length;
+  if (zw) findings.push({ type:"Znaki o zerowej szerokości", severity:"bad", count: zw,
+    detail:"Niewidoczne znaki sterujące wstawione w treść." });
+
+  const ss = (raw.match(SUSPICIOUS_SPACES)||[]).length;
+  if (ss) findings.push({ type:"Mikrospacje / nietypowe odstępy", severity:"warn", count: ss,
+    detail:"Spacje o niestandardowej szerokości (np. \\u00A0, \\u2009)." });
+
+  const sh = (raw.match(SOFT_HYPHEN)||[]).length;
+  if (sh) findings.push({ type:"Miękkie łączniki", severity:"warn", count: sh,
+    detail:"Ukryte znaki podziału wyrazów." });
+
+  return findings;
+}
+
+// Normalizacja: usuwa manipulacje, ujednolica homoglify, małe litery.
+function normalizeText(raw){
+  let t = raw.replace(ZERO_WIDTH,'').replace(SOFT_HYPHEN,'').replace(SUSPICIOUS_SPACES,' ');
+  t = t.replace(/[а-яА-Яα-ωΑ-Ωіѕјԁɡ]/g, ch => HOMOGLYPHS[ch] || ch);
+  return t;
+}
+
+// Tokenizacja na słowa (z zachowaniem pozycji znakowych dla podświetlania).
+function tokenize(text){
+  const tokens = [];
+  const re = /[\p{L}\p{N}]+/gu;
+  let m;
+  while ((m = re.exec(text)) !== null){
+    tokens.push({ word: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length });
+  }
+  return tokens;
+}
+
+// Statystyki dokumentu.
+function docStats(raw){
+  const words = (raw.match(/[\p{L}\p{N}]+/gu) || []).length;
+  return { chars: raw.length, charsNoSpace: raw.replace(/\s/g,'').length, words };
+}
+
+// Zbiór shingli (n-gramów słownych) — fingerprint tekstu.
+function shingleSet(words, n){
+  const set = new Set();
+  for (let i=0; i+n<=words.length; i++) set.add(words.slice(i,i+n).join(' '));
+  return set;
+}
+
+// Podobieństwo Jaccarda dwóch zbiorów.
+function jaccard(a, b){
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  const [small, big] = a.size < b.size ? [a,b] : [b,a];
+  for (const x of small) if (big.has(x)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+// Podobieństwo kosinusowe na wektorach częstości słów (bag-of-words).
+function cosine(wordsA, wordsB){
+  const va = {}, vb = {};
+  for (const w of wordsA) va[w] = (va[w]||0)+1;
+  for (const w of wordsB) vb[w] = (vb[w]||0)+1;
+  let dot=0, na=0, nb=0;
+  for (const w in va){ na += va[w]*va[w]; if (vb[w]) dot += va[w]*vb[w]; }
+  for (const w in vb){ nb += vb[w]*vb[w]; }
+  return (na && nb) ? dot / (Math.sqrt(na)*Math.sqrt(nb)) : 0;
+}
+
+/*
+ * Główna funkcja analizy.
+ * Strategia wykrywania zapożyczeń:
+ *  - dla każdego źródła budujemy zbiór shingli (5-gramów),
+ *  - skanujemy pracę oknem słów i oznaczamy słowa należące do wykrytych
+ *    wspólnych fraz (≥ minPhrase słów ciągiem),
+ *  - sklejamy przylegające trafienia w "fragmenty" (matched spans),
+ *  - liczymy PRP1 (frazy ≥5 słów) i PRP2 (frazy ≥25 słów),
+ *  - osobno agregujemy współczynnik dla aktów prawnych.
+ */
+function analyze(rawText, corpus){
+  const manipulation = detectManipulation(rawText);
+  const text = normalizeText(rawText);
+  const tokens = tokenize(text);
+  const words = tokens.map(t=>t.word);
+  const stats = docStats(rawText);
+  const N = 5; // minimalna długość wykrywanej frazy (PRP1)
+
+  // shingle -> lista źródeł zawierających tę frazę
+  const shingleToSources = new Map();
+  const sources = corpus.map(src => {
+    const sw = tokenize(normalizeText(src.text)).map(t=>t.word);
+    const sset = shingleSet(sw, N);
+    for (const sh of sset){
+      if (!shingleToSources.has(sh)) shingleToSources.set(sh, new Set());
+      shingleToSources.get(sh).add(src.id);
+    }
+    return { ...src, _words: sw, _set: sset, matchedWords: 0 };
+  });
+  const srcById = Object.fromEntries(sources.map(s=>[s.id,s]));
+
+  // ownerOf[i] = id źródła przypisanego do słowa i (lub null)
+  const ownerOf = new Array(words.length).fill(null);
+  for (let i=0; i+N<=words.length; i++){
+    const sh = words.slice(i,i+N).join(' ');
+    const owners = shingleToSources.get(sh);
+    if (owners){
+      const owner = owners.values().next().value; // pierwsze źródło (deterministycznie)
+      for (let k=i; k<i+N; k++) if (ownerOf[k]===null) ownerOf[k] = owner;
+    }
+  }
+
+  // Sklejanie ciągłych trafień tego samego źródła w fragmenty.
+  const fragments = [];
+  let i = 0;
+  while (i < words.length){
+    if (ownerOf[i] !== null){
+      const owner = ownerOf[i];
+      let j = i;
+      while (j < words.length && ownerOf[j] === owner) j++;
+      const len = j - i;
+      fragments.push({
+        sourceId: owner,
+        startWord: i, endWord: j,
+        wordCount: len,
+        charStart: tokens[i].start,
+        charEnd: tokens[j-1].end,
+        text: rawText.slice(tokens[i].start, tokens[j-1].end)
+      });
+      srcById[owner].matchedWords += len;
+      i = j;
+    } else i++;
+  }
+
+  // Współczynniki PRP.
+  const totalWords = words.length || 1;
+  const prp1Words = fragments.reduce((a,f)=> a + (f.wordCount>=5  ? f.wordCount : 0), 0);
+  const prp2Words = fragments.reduce((a,f)=> a + (f.wordCount>=25 ? f.wordCount : 0), 0);
+  const legalWords = fragments.filter(f=>srcById[f.sourceId].type==="legal")
+                              .reduce((a,f)=>a+f.wordCount,0);
+
+  const prp1  = +(100 * prp1Words  / totalWords).toFixed(1);
+  const prp2  = +(100 * prp2Words  / totalWords).toFixed(1);
+  const legal = +(100 * legalWords / totalWords).toFixed(1);
+
+  // Udział poszczególnych źródeł + miary podobieństwa.
+  const docWordsSet = shingleSet(words, N);
+  const srcSummary = sources
+    .filter(s=>s.matchedWords>0)
+    .map(s=>({
+      id: s.id, title: s.title, author: s.author, origin: s.origin,
+      type: s.type, color: s.color,
+      percent: +(100*s.matchedWords/totalWords).toFixed(1),
+      jaccard: +(jaccard(docWordsSet, s._set)).toFixed(3),
+      cosine:  +(cosine(words, s._words)).toFixed(3),
+    }))
+    .sort((a,b)=>b.percent-a.percent);
+
+  const longest = [...fragments].filter(f=>f.wordCount>=5)
+    .sort((a,b)=>b.wordCount-a.wordCount).slice(0,10)
+    .map(f=>({ ...f, source: srcById[f.sourceId] }));
+
+  return {
+    stats, manipulation, fragments, sources: srcSummary, longest,
+    prp1, prp2, legal,
+    prp1Phrases: fragments.filter(f=>f.wordCount>=5).length,
+    prp2Phrases: fragments.filter(f=>f.wordCount>=25).length,
+    rawText, tokens, ownerOf, srcById,
+  };
+}
+
+/* =====================================================================
+   RENDEROWANIE PODŚWIETLONEGO TEKSTU
+   ===================================================================== */
+function escapeHtml(s){ return s.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function renderHighlighted(result){
+  const { rawText, fragments, srcById } = result;
+  // fragmenty są posortowane wg pozycji (z konstrukcji); budujemy HTML
+  let html = '', cursor = 0;
+  const sorted = [...fragments].filter(f=>f.wordCount>=5).sort((a,b)=>a.charStart-b.charStart);
+  for (const f of sorted){
+    if (f.charStart < cursor) continue;
+    html += escapeHtml(rawText.slice(cursor, f.charStart));
+    const src = srcById[f.sourceId];
+    const bg = hexToRgba(src.color, 0.28);
+    const title = `${src.title} — fragment ${f.wordCount} słów`;
+    html += `<mark style="background:${bg};box-shadow:inset 0 -2px 0 ${src.color}" title="${escapeHtml(title)}">`
+          + escapeHtml(rawText.slice(f.charStart, f.charEnd)) + `</mark>`;
+    cursor = f.charEnd;
+  }
+  html += escapeHtml(rawText.slice(cursor));
+  // akapity
+  return html.split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
+}
+function hexToRgba(hex, a){
+  const n = parseInt(hex.slice(1),16);
+  return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+}
+
+/* =====================================================================
+   STAN APLIKACJI + ROUTING (lekki, bez frameworka)
+   ===================================================================== */
+const state = {
+  user: null,
+  selectedRole: "promotor",
+  view: "dashboard",
+  currentWorkId: null,
+  analysis: null,        // wynik analyze() dla aktualnie oglądanej pracy
+  uploadText: "",
+  uploadName: "",
+  reportTab: "report",
+};
+const app = () => document.getElementById('app');
+
+function setView(v){ state.view = v; render(); }
+
+/* ----------------------------- LOGIN ------------------------------------ */
+function renderLogin(){
+  const roles = [
+    { key:"student",  ic:"🎓", label:"Student" },
+    { key:"promotor", ic:"🧑‍🏫", label:"Promotor" },
+    { key:"admin",    ic:"⚙️", label:"Administrator" },
+  ];
+  app().innerHTML = `
+    <div class="login-wrap">
+      <div class="login-card">
+        <div class="logo-lg">SAP</div>
+        <h2>System Antyplagiatowy</h2>
+        <p class="subtitle">Sprawdzanie oryginalności prac dyplomowych</p>
+        <div class="field"><label>Adres e-mail</label>
+          <input id="login-email" value="marcinh21370@gmail.com" type="email"></div>
+        <div class="field"><label>Hasło</label>
+          <input id="login-pass" value="••••••••" type="password"></div>
+        <label style="font-size:12.5px;font-weight:600;display:block;margin-bottom:8px;color:#334155">Zaloguj jako</label>
+        <div class="role-choices">
+          ${roles.map(r=>`<button data-role="${r.key}" class="${state.selectedRole===r.key?'sel':''}">
+            <span class="ic">${r.ic}</span>${r.label}</button>`).join('')}
+        </div>
+        <button class="btn primary" id="login-btn" style="width:100%;padding:11px">Zaloguj się</button>
+        <p class="hint" style="text-align:center;margin-top:16px">
+          Demo — wybierz rolę i kliknij „Zaloguj się”. Dane nie opuszczają przeglądarki.</p>
+      </div>
+    </div>`;
+  app().querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{ state.selectedRole=b.dataset.role; renderLogin(); });
+  document.getElementById('login-btn').onclick=()=>{
+    state.user = USERS[state.selectedRole];
+    state.view = "dashboard";
+    render();
+  };
+}
+
+/* ----------------------------- SHELL ------------------------------------ */
+function navItemsFor(role){
+  const common = [{k:"dashboard",ic:"▦",l:"Pulpit"}];
+  if (role==="student")  return [...common,{k:"upload",ic:"⬆",l:"Wgraj pracę"},{k:"mine",ic:"📄",l:"Moje prace"}];
+  if (role==="promotor") return [...common,{k:"queue",ic:"📥",l:"Do oceny"},{k:"upload",ic:"⬆",l:"Nowa analiza"}];
+  return [...common,{k:"users",ic:"👥",l:"Użytkownicy"},{k:"units",ic:"🏛",l:"Jednostki"},{k:"stats",ic:"📊",l:"Statystyki"},{k:"audit",ic:"🔒",l:"Logi audytowe"}];
+}
+
+function renderShell(content){
+  const u = state.user;
+  const items = navItemsFor(u.role);
+  app().innerHTML = `
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">SAP</div>
+        <div><h1>System Antyplagiatowy<small>Jednolity moduł sprawdzania oryginalności</small></h1></div>
+      </div>
+      <div class="userbox">
+        <span class="role-pill">${u.roleLabel}</span>
+        <span>${u.name}</span>
+        <button class="btn ghost sm" id="logout">Wyloguj</button>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="side">
+        <div class="group">Nawigacja</div>
+        ${items.map(it=>`<button data-nav="${it.k}" class="${state.view===it.k?'active':''}">
+          <span class="ic">${it.ic}</span>${it.l}</button>`).join('')}
+        <div class="group">Pomoc</div>
+        <button data-nav="about"><span class="ic">ℹ</span>O systemie</button>
+      </nav>
+      <main id="main">${content}</main>
+    </div>`;
+  document.getElementById('logout').onclick=()=>{ state.user=null; state.view="dashboard"; render(); };
+  app().querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>setView(b.dataset.nav));
+}
+
+/* ----------------------------- DASHBOARD -------------------------------- */
+function statusBadge(s){
+  return {
+    new:`<span class="badge b-new dot">Nowa</span>`,
+    processing:`<span class="badge b-proc dot">W analizie</span>`,
+    done:`<span class="badge b-done dot">Gotowy raport</span>`,
+  }[s] || s;
+}
+function decisionBadge(d){
+  if (!d) return `<span class="muted">—</span>`;
+  return { accepted:`<span class="badge b-acc">Zaakceptowana</span>`,
+           rejected:`<span class="badge b-rej">Odrzucona</span>`,
+           revise:`<span class="badge b-rev">Do poprawy</span>` }[d];
+}
+function prpCell(v, thr){
+  if (v==null) return `<span class="muted">—</span>`;
+  const col = v>=thr.bad?'var(--bad)':v>=thr.warn?'var(--warn)':'var(--good)';
+  return `<b style="color:${col}">${v.toFixed(1)}%</b>`;
+}
+
+function renderDashboard(){
+  const u = state.user;
+  const visible = u.role==="student" ? WORKS.filter(w=>w.author===u.name || w.isSample)
+                : u.role==="promotor" ? WORKS.filter(w=>w.promotor.includes("Wójcik")||true)
+                : WORKS;
+  const done = WORKS.filter(w=>w.status==='done');
+  const avg = done.length ? (done.reduce((a,w)=>a+w.prp1,0)/done.length) : 0;
+  const pending = WORKS.filter(w=>w.status!=='done').length;
+  const flagged = done.filter(w=>w.prp1>=25).length;
+
+  const stats = `
+    <div class="grid cards-4" style="margin-bottom:20px">
+      <div class="card stat"><span class="label">Prace w systemie</span><span class="value">${WORKS.length}</span><span class="sub">Wszystkie zgłoszenia</span></div>
+      <div class="card stat"><span class="label">Średni PRP 1</span><span class="value">${avg.toFixed(1)}%</span><span class="sub">Z gotowych raportów</span></div>
+      <div class="card stat"><span class="label">W trakcie analizy</span><span class="value">${pending}</span><span class="sub">Oczekuje na raport</span></div>
+      <div class="card stat"><span class="label">Przekroczony próg</span><span class="value" style="color:var(--bad)">${flagged}</span><span class="sub">PRP 1 ≥ 25%</span></div>
+    </div>`;
+
+  const rows = visible.map(w=>`
+    <tr data-open="${w.id}" style="cursor:pointer">
+      <td><b>${w.id}</b></td>
+      <td>${w.title}<div class="muted" style="font-size:11.5px">${w.author} • ${w.unit}</div></td>
+      <td>${statusBadge(w.status)}</td>
+      <td>${prpCell(w.prp1,{warn:15,bad:25})}</td>
+      <td>${prpCell(w.prp2,{warn:5,bad:10})}</td>
+      <td>${decisionBadge(w.decision)}</td>
+      <td class="right">${w.status==='done'
+        ? `<button class="btn sm primary" data-open="${w.id}">Otwórz raport</button>`
+        : `<span class="muted">—</span>`}</td>
+    </tr>`).join('');
+
+  renderShell(`
+    <div class="page-head">
+      <div><h2>Pulpit</h2><p>Witaj, ${u.name}. Przegląd prac dyplomowych i ich statusów.</p></div>
+      ${u.role!=='admin' ? `<button class="btn primary" data-nav-go="upload">⬆ Wgraj pracę</button>`:''}
+    </div>
+    ${stats}
+    <div class="card" style="padding:0;overflow:hidden">
+      <table>
+        <thead><tr><th>ID</th><th>Tytuł / Autor</th><th>Status</th><th>PRP 1</th><th>PRP 2</th><th>Decyzja</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`);
+  app().querySelectorAll('[data-open]').forEach(el=>el.onclick=(e)=>{
+    e.stopPropagation();
+    const w = WORKS.find(x=>x.id===el.dataset.open);
+    if (w && w.status==='done') openReport(w);
+  });
+  app().querySelectorAll('[data-nav-go]').forEach(el=>el.onclick=()=>setView(el.dataset.navGo));
+}
+
+/* ----------------------------- UPLOAD ----------------------------------- */
+function renderUpload(){
+  renderShell(`
+    <div class="page-head"><div><h2>Wgraj pracę do analizy</h2>
+      <p>Obsługiwane formaty: PDF, DOCX, ODT, TXT • limit 50&nbsp;MB. Pliki binarne (PDF/DOCX/ODT)
+      parsowane są po stronie serwera; w tym demo możesz wkleić tekst lub wczytać plik .txt.</p></div></div>
+
+    <div class="grid cards-2">
+      <div class="card">
+        <div id="dz" class="dropzone">
+          <div class="ic">⬆</div>
+          <p style="margin:8px 0 2px;font-weight:600">Przeciągnij plik tutaj lub kliknij, aby wybrać</p>
+          <p class="hint">PDF, DOCX, ODT, TXT — maks. 50&nbsp;MB</p>
+          <input id="file" type="file" accept=".txt,.pdf,.docx,.odt,text/plain" style="display:none">
+        </div>
+        <div class="mt">
+          <div class="field"><label>…lub wklej treść pracy</label>
+            <textarea id="paste" rows="10" placeholder="Wklej tutaj tekst pracy dyplomowej…"></textarea></div>
+          <div class="flex between wrap">
+            <button class="btn" id="load-sample">Wczytaj przykładową pracę</button>
+            <button class="btn primary" id="analyze-btn">▶ Uruchom analizę</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Metadane zgłoszenia</h3>
+        <div class="field"><label>Tytuł pracy</label><input id="m-title" placeholder="np. Uczenie maszynowe w…"></div>
+        <div class="field"><label>Autor</label><input id="m-author" value="${state.user.name}"></div>
+        <div class="field"><label>Typ pracy</label>
+          <select id="m-type"><option>Licencjacka</option><option selected>Magisterska</option><option>Doktorska</option></select></div>
+        <div class="field"><label>Jednostka</label>
+          <select id="m-unit"><option>Wydział Informatyki</option><option>Wydział Zarządzania</option><option>Wydział Mechaniczny</option></select></div>
+        <label class="flex gap-s" style="font-size:12.5px;margin-top:6px">
+          <input type="checkbox" id="rodo" checked> Wyrażam zgodę na przetwarzanie danych (RODO) i wprowadzenie pracy do bazy.</label>
+      </div>
+    </div>
+    <div id="upload-result" class="mt"></div>
+  `);
+
+  const dz = document.getElementById('dz');
+  const file = document.getElementById('file');
+  const paste = document.getElementById('paste');
+  dz.onclick = ()=>file.click();
+  ['dragover','dragenter'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag');}));
+  ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');}));
+  dz.addEventListener('drop', e=>handleFile(e.dataTransfer.files[0]));
+  file.onchange = ()=>handleFile(file.files[0]);
+
+  function handleFile(f){
+    if (!f) return;
+    state.uploadName = f.name;
+    document.getElementById('m-title').value ||= f.name.replace(/\.[^.]+$/,'');
+    if (/\.txt$/i.test(f.name) || f.type==='text/plain'){
+      const r = new FileReader(); r.onload = ()=>{ paste.value = r.result; }; r.readAsText(f);
+    } else {
+      document.getElementById('upload-result').innerHTML =
+        `<div class="notice warn">⚠ Plik <b>${escapeHtml(f.name)}</b> to format binarny. W pełnej wersji ekstrakcję
+         tekstu (.pdf/.docx/.odt) wykonuje backend. W demo wczytaj plik .txt lub wklej treść.</div>`;
+    }
+  }
+  document.getElementById('load-sample').onclick = ()=>{
+    paste.value = SAMPLE_THESIS;
+    document.getElementById('m-title').value = "Uczenie maszynowe w klasyfikacji obrazów medycznych";
+  };
+  document.getElementById('analyze-btn').onclick = ()=>{
+    const text = paste.value.trim();
+    if (!text){ document.getElementById('upload-result').innerHTML =
+      `<div class="notice bad">Wprowadź treść pracy (wklej lub wczytaj plik .txt).</div>`; return; }
+    if (!document.getElementById('rodo').checked){ document.getElementById('upload-result').innerHTML =
+      `<div class="notice bad">Wymagana jest zgoda RODO na przetwarzanie pracy.</div>`; return; }
+    runAnalysisFlow(text, document.getElementById('m-title').value || "Praca bez tytułu");
+  };
+}
+
+function runAnalysisFlow(text, title){
+  const box = document.getElementById('upload-result');
+  box.innerHTML = `<div class="card flex gap-s"><span class="spinner"></span>
+    <span>Analiza w toku — fingerprinting tekstu, porównanie z bazą referencyjną i aktami prawnymi…</span></div>`;
+  setTimeout(()=>{
+    const result = analyze(text, REFERENCE_CORPUS);
+    const work = {
+      id:"W-2026-" + String(1000+Math.floor(Math.random()*9000)).slice(-4),
+      title, author: state.user.name, promotor:"dr hab. E. Wójcik",
+      unit:"Wydział Informatyki", date:new Date().toISOString().slice(0,10),
+      status:"done", prp1:result.prp1, prp2:result.prp2, legal:result.legal,
+      decision:null, _result:result, rawText:text,
+    };
+    WORKS.unshift(work);
+    openReport(work);
+  }, 900);
+}
+
+/* ----------------------------- REPORT ----------------------------------- */
+function openReport(work){
+  // Jeśli pracy nie analizowano w tej sesji, użyj przykładowego tekstu (demo).
+  if (!work._result){
+    const base = work.rawText || SAMPLE_THESIS;
+    work._result = analyze(base, REFERENCE_CORPUS);
+    work.rawText = base;
+    work.prp1 = work._result.prp1; work.prp2 = work._result.prp2; work.legal = work._result.legal;
+  }
+  state.currentWorkId = work.id;
+  state.analysis = work._result;
+  state.view = "report";
+  state.reportTab = "report";
+  render();
+}
+
+function gauge(value, thr, label){
+  const col = value>=thr.bad?'var(--bad)':value>=thr.warn?'var(--warn)':'var(--good)';
+  return `<div class="prp-meter">
+      <div class="top"><span>${label}</span><b style="color:${col}">${value.toFixed(1)}%</b></div>
+      <div class="bar"><div class="fill" style="width:${Math.min(100,value)}%;background:${col}"></div></div>
+    </div>`;
+}
+
+function renderReport(){
+  const work = WORKS.find(w=>w.id===state.currentWorkId);
+  const r = state.analysis;
+  const u = state.user;
+  const canEvaluate = u.role==="promotor";
+  const manipHtml = r.manipulation.length
+    ? r.manipulation.map(m=>`<div class="notice ${m.severity==='bad'?'bad':'warn'}">
+        <b>⚠ ${m.type} — ${m.count}</b><div style="margin-left:auto"></div></div>
+        <div class="muted" style="font-size:12px;margin:-8px 0 10px 4px">${escapeHtml(m.detail)}</div>`).join('')
+    : `<div class="notice ok">✓ Nie wykryto prób manipulacji tekstem.</div>`;
+
+  const reportTab = `
+    <div class="report-grid">
+      <div>
+        <div class="card no-print" style="margin-bottom:14px">
+          <h3 style="margin-top:0">Wykryte próby manipulacji</h3>
+          ${manipHtml}
+        </div>
+        <div class="legend">
+          ${r.sources.map(s=>`<span class="flex gap-s"><span class="src-swatch" style="background:${s.color}"></span>${escapeHtml(shortTitle(s.title))}</span>`).join('')}
+        </div>
+        <div class="doc-view">
+          <h3 class="doc-title">${escapeHtml(work.title)}</h3>
+          <div class="muted" style="margin-bottom:14px">${escapeHtml(work.author)} • ${work.unit} • ${work.date}</div>
+          ${renderHighlighted(r)}
+        </div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0">Współczynniki podobieństwa (PRP)</h3>
+          ${gauge(r.prp1,{warn:15,bad:25},"PRP 1 — frazy ≥ 5 słów")}
+          ${gauge(r.prp2,{warn:5,bad:10},"PRP 2 — frazy ≥ 25 słów")}
+          ${gauge(r.legal,{warn:20,bad:40},"Akty prawne")}
+          <div class="kv"><span class="k">Frazy ≥ 5 słów</span><b>${r.prp1Phrases}</b></div>
+          <div class="kv"><span class="k">Frazy ≥ 25 słów</span><b>${r.prp2Phrases}</b></div>
+          <div class="kv"><span class="k">Liczba słów</span><b>${r.stats.words}</b></div>
+          <div class="kv"><span class="k">Liczba znaków</span><b>${r.stats.chars}</b></div>
+        </div>
+
+        <div class="card mt">
+          <h3 style="margin-top:0">Źródła zapożyczeń</h3>
+          ${r.sources.length ? r.sources.map(s=>`
+            <div class="src-item">
+              <span class="src-swatch" style="background:${s.color}"></span>
+              <div class="grow"><div class="title">${escapeHtml(shortTitle(s.title))}</div>
+                <div class="meta">${typeLabel(s.type)} • Jaccard ${s.jaccard} • cos ${s.cosine}</div></div>
+              <span class="pct" style="color:${s.color}">${s.percent}%</span>
+            </div>`).join('') : `<p class="muted">Brak wykrytych zapożyczeń.</p>`}
+        </div>
+
+        <div class="card mt no-print">
+          <h3 style="margin-top:0">Eksport</h3>
+          <button class="btn" style="width:100%" onclick="window.print()">🖨 Eksportuj raport do PDF</button>
+        </div>
+      </aside>
+    </div>`;
+
+  const fragTab = `
+    <div class="card">
+      <h3 style="margin-top:0">Najdłuższe wykryte fragmenty</h3>
+      <p class="muted">Fragmenty ≥ 5 słów wykryte w źródłach referencyjnych, posortowane wg długości.</p>
+      ${r.longest.length ? r.longest.map((f,i)=>`
+        <div class="frag">
+          <div class="flex between"><b>#${i+1} — ${f.wordCount} słów</b>
+            <span class="flex gap-s"><span class="src-swatch" style="background:${f.source.color}"></span>
+            <span class="muted">${escapeHtml(shortTitle(f.source.title))}</span></span></div>
+          <div style="margin-top:6px">„${escapeHtml(f.text)}”</div>
+        </div>`).join('') : `<p class="muted">Brak fragmentów spełniających kryterium.</p>`}
+    </div>`;
+
+  const evalTab = `
+    <div class="card" style="max-width:640px">
+      <h3 style="margin-top:0">Ocena promotora</h3>
+      ${work.decision ? `<div class="notice ${work.decision==='accepted'?'ok':work.decision==='rejected'?'bad':'warn'}">
+        Aktualna decyzja: <b>${({accepted:'Zaakceptowana',rejected:'Odrzucona',revise:'Do poprawy'})[work.decision]}</b></div>`:''}
+      ${canEvaluate ? `
+        <div class="field"><label>Komentarz merytoryczny</label>
+          <textarea id="eval-comment" rows="4" placeholder="Uzasadnienie decyzji…">${work.comment||''}</textarea></div>
+        <div class="flex gap-s wrap">
+          <button class="btn primary" data-dec="accepted">✓ Zaakceptuj</button>
+          <button class="btn" data-dec="revise" style="border-color:var(--warn);color:var(--warn)">↺ Do poprawy</button>
+          <button class="btn" data-dec="rejected" style="border-color:var(--bad);color:var(--bad)">✕ Odrzuć</button>
+        </div>`
+      : `<p class="muted">Tylko promotor może wystawić ocenę tej pracy. ${work.comment?('<br><br><b>Komentarz promotora:</b><br>'+escapeHtml(work.comment)):''}</p>`}
+    </div>`;
+
+  renderShell(`
+    <div class="page-head no-print">
+      <div><h2>Raport podobieństwa</h2>
+        <p>${work.id} • ${escapeHtml(work.title)} • Promotor: ${work.promotor}</p></div>
+      <button class="btn" id="back">← Powrót do pulpitu</button>
+    </div>
+    <div class="tabbar no-print">
+      <button data-tab="report" class="${state.reportTab==='report'?'active':''}">Raport</button>
+      <button data-tab="frag" class="${state.reportTab==='frag'?'active':''}">Fragmenty (${r.longest.length})</button>
+      <button data-tab="eval" class="${state.reportTab==='eval'?'active':''}">Ocena</button>
+    </div>
+    ${state.reportTab==='report'?reportTab : state.reportTab==='frag'?fragTab : evalTab}
+  `);
+
+  document.getElementById('back').onclick=()=>setView('dashboard');
+  app().querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ state.reportTab=b.dataset.tab; render(); });
+  app().querySelectorAll('[data-dec]').forEach(b=>b.onclick=()=>{
+    work.decision = b.dataset.dec;
+    work.comment = (document.getElementById('eval-comment')||{}).value || '';
+    render();
+  });
+}
+function shortTitle(t){ return t.length>52 ? t.slice(0,50)+'…' : t; }
+function typeLabel(t){ return {internal:'Baza wewnętrzna', web:'Internet', legal:'Akt prawny'}[t]||t; }
+
+/* ----------------------------- ADMIN / INNE ----------------------------- */
+function simplePage(title, sub, body){
+  renderShell(`<div class="page-head"><div><h2>${title}</h2><p>${sub}</p></div></div>${body}`);
+}
+function renderUsers(){
+  const rows = [
+    ["U-001","Marcin Hełka","Student","Wydział Informatyki","Aktywny"],
+    ["U-002","dr hab. Ewa Wójcik","Promotor","Wydział Informatyki","Aktywny"],
+    ["U-003","prof. M. Kamiński","Promotor","Wydział Zarządzania","Aktywny"],
+    ["U-004","mgr Anna Admin","Administrator","Rektorat","Aktywny"],
+  ].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td><span class="badge b-new">${r[2]}</span></td><td>${r[3]}</td><td><span class="badge b-acc">${r[4]}</span></td></tr>`).join('');
+  simplePage("Użytkownicy","Zarządzanie kontami i rolami.",
+    `<div class="card" style="padding:0;overflow:hidden"><table>
+      <thead><tr><th>ID</th><th>Imię i nazwisko</th><th>Rola</th><th>Jednostka</th><th>Status</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`);
+}
+function renderStats(){
+  const done = WORKS.filter(w=>w.status==='done');
+  const buckets = {'0–10%':0,'10–25%':0,'25–50%':0,'≥50%':0};
+  done.forEach(w=>{ const v=w.prp1; if(v<10)buckets['0–10%']++; else if(v<25)buckets['10–25%']++; else if(v<50)buckets['25–50%']++; else buckets['≥50%']++; });
+  const max = Math.max(1,...Object.values(buckets));
+  simplePage("Statystyki","Rozkład współczynnika PRP 1 wśród ocenionych prac.",
+    `<div class="card"><div class="grid" style="gap:14px">
+      ${Object.entries(buckets).map(([k,v])=>`
+        <div><div class="flex between" style="font-size:12.5px"><span>${k}</span><b>${v}</b></div>
+          <div class="bar" style="height:12px;border-radius:6px;background:var(--panel-2);border:1px solid var(--border);overflow:hidden">
+            <div style="height:100%;width:${100*v/max}%;background:var(--accent-2)"></div></div></div>`).join('')}
+    </div></div>`);
+}
+function renderAudit(){
+  const logs = [
+    ["2026-06-04 09:12","mgr Anna Admin","Logowanie do systemu","127.0.0.1"],
+    ["2026-06-04 09:15","Marcin Hełka","Wgranie pracy W-2026-0007","10.0.0.4"],
+    ["2026-06-04 09:16","system","Uruchomienie analizy W-2026-0007","—"],
+    ["2026-06-04 10:02","dr hab. Ewa Wójcik","Akceptacja pracy W-2026-0006","10.0.0.7"],
+  ].map(r=>`<tr><td class="muted">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="muted">${r[3]}</td></tr>`).join('');
+  simplePage("Logi audytowe","Pełny ślad operacji (RODO / bezpieczeństwo).",
+    `<div class="card" style="padding:0;overflow:hidden"><table>
+      <thead><tr><th>Czas</th><th>Użytkownik</th><th>Operacja</th><th>IP</th></tr></thead>
+      <tbody>${logs}</tbody></table></div>`);
+}
+function renderAbout(){
+  simplePage("O systemie","Demonstracja działania algorytmu antyplagiatowego.",
+    `<div class="card" style="max-width:760px">
+      <p>To samodzielne demo przeglądarkowe realizuje pełny przepływ: wgranie pracy → wykrycie manipulacji →
+      fingerprinting tekstu (5-gramy / shingling) → porównanie z bazą referencyjną i aktami prawnymi →
+      obliczenie współczynników PRP → interaktywny raport → ocena promotora → eksport do PDF.</p>
+      <h3>Algorytm w skrócie</h3>
+      <ul>
+        <li><b>Normalizacja:</b> usunięcie znaków zerowej szerokości, mikrospacji, ujednolicenie homoglifów (cyrylica/greka → łacina).</li>
+        <li><b>Fingerprinting:</b> rozbicie tekstu na n-gramy słowne (shingling, n=5).</li>
+        <li><b>Dopasowanie:</b> wspólne shingle wyznaczają fragmenty zapożyczeń; sklejane są w ciągłe spany.</li>
+        <li><b>Miary:</b> podobieństwo Jaccarda (zbiory shingli) oraz kosinusowe (bag-of-words).</li>
+        <li><b>PRP 1 / PRP 2:</b> udział słów we frazach ≥5 i ≥25 słów; osobny współczynnik dla aktów prawnych.</li>
+      </ul>
+      <p class="muted">Pełna wersja (FastAPI + PostgreSQL + Elasticsearch + Celery/Redis, React+TS) znajduje się
+      w katalogach <code>backend/</code> i <code>frontend/</code> repozytorium, wraz z embeddingami semantycznymi
+      do wykrywania parafraz.</p>
+    </div>`);
+}
+
+/* ----------------------------- RENDER ----------------------------------- */
+function render(){
+  if (!state.user) return renderLogin();
+  switch(state.view){
+    case "dashboard": case "mine": case "queue": return renderDashboard();
+    case "upload": return renderUpload();
+    case "report": return renderReport();
+    case "users": return renderUsers();
+    case "stats": return renderStats();
+    case "audit": return renderAudit();
+    case "units": return simplePage("Jednostki","Wydziały i kierunki.",
+      `<div class="card"><table><thead><tr><th>Jednostka</th><th>Prace</th><th>Średni PRP 1</th></tr></thead>
+      <tbody><tr><td>Wydział Informatyki</td><td>3</td><td>22.7%</td></tr>
+      <tr><td>Wydział Zarządzania</td><td>1</td><td>—</td></tr>
+      <tr><td>Wydział Mechaniczny</td><td>1</td><td>—</td></tr></tbody></table></div>`);
+    case "about": return renderAbout();
+    default: return renderDashboard();
+  }
+}
+render();
+</script>
+</body>
+</html>
