@@ -248,6 +248,7 @@ function defaultState() {
     services,
     resourceQuality: {},      // rid -> 1..3 (override)
     supplierChoice: {},       // rid -> supplier (manual override)
+    owned: {},                // rid -> true (zasób firmowy już zakupiony — nie licz ponownie)
     supplierPrices: seedSupplierPrices(),
     wages: {
       kier_autokar: { wage: 4806, umowa: 'uop' },
@@ -285,6 +286,7 @@ function migrate(s) {
   out.rbhOverride = { ...d.rbhOverride, ...(s.rbhOverride || {}) };
   out.finance = { ...d.finance, ...(s.finance || {}) };
   out.wages = { ...d.wages, ...(s.wages || {}) };
+  if (!out.owned || typeof out.owned !== 'object') out.owned = {};
   SVC_IDS.forEach((id) => { out.services[id] = { ...svcDefault(), ...((s.services || {})[id] || {}) }; });
   // upewnij się, że macierz cen pokrywa wszystkich dostawców i wszystkie aktualne zasoby
   const seed = seedSupplierPrices();
@@ -358,11 +360,12 @@ function computeResources(state, offer) {
     const chosen = state.supplierChoice[rid] || auto.supplier;
     const unitPrice = priceAt(state, chosen, rid, q);
     const cost = units * unitPrice;
+    const owned = R.scope === 'firm' && !!(state.owned && state.owned[rid]);
     lines.push({
       rid, name: R.name, scope: R.scope, quality: q,
       rawQty, salesUnit, salesName: R.salesName || 'szt', unit: R.unit || 'szt',
       units, supplier: chosen, autoSupplier: auto.supplier, autoPrice: auto.price,
-      unitPrice, cost, overridden: !!state.supplierChoice[rid],
+      unitPrice, cost, owned, overridden: !!state.supplierChoice[rid],
       breakdown: tripBreak[rid] || null,
     });
   };
@@ -375,9 +378,11 @@ function computeResources(state, offer) {
   // sortuj: firm najpierw
   lines.sort((a, b) => (a.scope === b.scope ? a.name.localeCompare(b.name, 'pl') : a.scope === 'firm' ? -1 : 1));
 
+  // zasoby firmowe oznaczone jako posiadane są pomijane w kosztach
   const bySupplier = {};
   let total = 0, autoTotal = 0;
   lines.forEach((l) => {
+    if (l.owned) return;
     bySupplier[l.supplier] = (bySupplier[l.supplier] || 0) + l.cost;
     total += l.cost;
     autoTotal += l.units * l.autoPrice;
@@ -577,9 +582,10 @@ function computeConverter(state) {
     const auto = cheapestSupplier(state, rid, q);
     const chosen = state.supplierChoice[rid] || auto.supplier;
     const unitPrice = priceAt(state, chosen, rid, q);
+    const owned = R.scope === 'firm' && !!(state.owned && state.owned[rid]);
     lines.push({
       rid, name: R.name, scope: R.scope, quality: q, rawQty, salesUnit, salesName: R.salesName || 'szt',
-      unit: R.unit || 'szt', units, supplier: chosen, autoSupplier: auto.supplier, unitPrice, cost: units * unitPrice,
+      unit: R.unit || 'szt', units, supplier: chosen, autoSupplier: auto.supplier, unitPrice, cost: units * unitPrice, owned,
       breakdown: tripBreak[rid] || null,
     });
   };
@@ -587,14 +593,15 @@ function computeConverter(state) {
   Object.keys(tripRaw).forEach((rid) => addLine(rid, tripRaw[rid]));
   lines.sort((a, b) => (a.scope === b.scope ? a.name.localeCompare(b.name, 'pl') : a.scope === 'firm' ? -1 : 1));
 
+  // zasoby firmowe oznaczone jako posiadane nie są wliczane do kosztów
   const bySupplier = {};
   let total = 0;
-  lines.forEach((l) => { bySupplier[l.supplier] = (bySupplier[l.supplier] || 0) + l.cost; total += l.cost; });
+  lines.forEach((l) => { if (l.owned) return; bySupplier[l.supplier] = (bySupplier[l.supplier] || 0) + l.cost; total += l.cost; });
 
   const perService = active.map((id) => {
     const t = num(state.services[id].trips);
     const rl = [];
-    SERVICES[id].firm.forEach((rid) => rl.push({ rid, name: RESOURCES[rid].name, scope: 'firm', perTrip: null, rawQty: 1, units: 1, unit: 'szt', salesName: '1 / firma' }));
+    SERVICES[id].firm.forEach((rid) => rl.push({ rid, name: RESOURCES[rid].name, scope: 'firm', perTrip: null, rawQty: 1, units: 1, unit: 'szt', salesName: '1 / firma', owned: !!(state.owned && state.owned[rid]) }));
     Object.entries(SERVICES[id].trip).forEach(([rid, per]) => {
       const R = RESOURCES[rid]; const raw = t * per; const su = R.salesUnit || 1;
       rl.push({ rid, name: R.name, scope: 'trip', perTrip: per, rawQty: raw, units: su > 1 ? Math.ceil(raw / su) : Math.ceil(raw), unit: R.unit || 'szt', salesName: R.salesName || 'szt' });
@@ -1092,14 +1099,19 @@ function TabZasoby({ state, update, D }) {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-slate-800">
-              <Th>Zasób</Th><Th>Zakres</Th><Th>Jakość</Th><Th num>Zapotrzebowanie</Th><Th num>Jednostek</Th>
+              <Th>Zasób</Th><Th>Zakres</Th><Th>Posiadam</Th><Th>Jakość</Th><Th num>Zapotrzebowanie</Th><Th num>Jednostek</Th>
               <Th>Dostawca</Th><Th num>Cena / jedn.</Th><Th num>Koszt</Th>
             </tr></thead>
             <tbody>
               {resources.lines.map((l) => (
-                <tr key={l.rid} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                <tr key={l.rid} className={'border-b border-slate-800/60 hover:bg-slate-800/30 ' + (l.owned ? 'opacity-45' : '')}>
                   <Td className="text-slate-200">{l.name}</Td>
                   <Td>{l.scope === 'firm' ? <Badge tone="slate">1 / firma</Badge> : <Badge tone="sky">× przejazdy</Badge>}</Td>
+                  <Td>
+                    {l.scope === 'firm'
+                      ? <input type="checkbox" checked={!!l.owned} onChange={(e) => update((n) => { if (e.target.checked) n.owned[l.rid] = true; else delete n.owned[l.rid]; })} className="w-4 h-4 accent-emerald-500" title="Już kupione — nie licz ponownie" />
+                      : <span className="text-slate-600 text-xs">—</span>}
+                  </Td>
                   <Td><QualityPicker value={l.quality} onChange={(q) => update((n) => { n.resourceQuality[l.rid] = q; })} /></Td>
                   <Td num>
                     {l.scope === 'firm' ? '1' : <span>{n0(l.rawQty)} {l.unit}</span>}
@@ -1108,26 +1120,29 @@ function TabZasoby({ state, update, D }) {
                     )}
                   </Td>
                   <Td num>
-                    <span className="font-medium">{n0(l.units)}</span>
-                    {l.salesUnit > 1 && <div className="text-[10px] text-slate-500">{l.salesName}</div>}
+                    {l.owned ? <span className="text-slate-500">—</span> : <span className="font-medium">{n0(l.units)}</span>}
+                    {!l.owned && l.salesUnit > 1 && <div className="text-[10px] text-slate-500">{l.salesName}</div>}
                   </Td>
                   <Td>
-                    <Select value={l.supplier} onChange={(v) => update((n) => { if (v === '__auto') delete n.supplierChoice[l.rid]; else n.supplierChoice[l.rid] = v; })} className="!py-1 text-xs">
-                      <option value="__auto">Auto: {l.autoSupplier} ({n0(l.autoPrice)})</option>
-                      {SUPPLIERS.map((s) => <option key={s} value={s}>{s} ({n0(priceAt(state, s, l.rid, l.quality))})</option>)}
-                    </Select>
-                    {!l.overridden && <div className="text-[10px] text-emerald-400 mt-0.5">✓ najtańszy</div>}
-                    {l.overridden && l.supplier !== l.autoSupplier && <div className="text-[10px] text-amber-400 mt-0.5">ręcznie (taniej: {l.autoSupplier})</div>}
+                    {l.owned ? <span className="text-[10px] text-emerald-400">posiadane ✓</span> : (
+                      <Fragment>
+                        <Select value={l.supplier} onChange={(v) => update((n) => { if (v === '__auto') delete n.supplierChoice[l.rid]; else n.supplierChoice[l.rid] = v; })} className="!py-1 text-xs">
+                          <option value="__auto">Auto: {l.autoSupplier} ({n0(l.autoPrice)})</option>
+                          {SUPPLIERS.map((s) => <option key={s} value={s}>{s} ({n0(priceAt(state, s, l.rid, l.quality))})</option>)}
+                        </Select>
+                        {!l.overridden && <div className="text-[10px] text-emerald-400 mt-0.5">✓ najtańszy</div>}
+                        {l.overridden && l.supplier !== l.autoSupplier && <div className="text-[10px] text-amber-400 mt-0.5">ręcznie (taniej: {l.autoSupplier})</div>}
+                      </Fragment>
+                    )}
                   </Td>
-                  <Td num>{n0(l.unitPrice)}</Td>
-                  <Td num className="font-semibold">{pln(l.cost)}</Td>
+                  <Td num className={l.owned ? 'text-slate-600' : ''}>{n0(l.unitPrice)}</Td>
+                  <Td num className={l.owned ? 'text-slate-600 line-through' : 'font-semibold'}>{pln(l.cost)}</Td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="border-t border-slate-700">
-                <Td className="font-semibold text-slate-200" >Razem zasoby</Td>
-                <Td></Td><Td></Td><Td></Td><Td></Td><Td></Td><Td></Td>
+                <td colSpan={8} className="px-3 py-2 font-semibold text-slate-200">Razem zasoby do kupienia</td>
                 <Td num className="font-bold text-sky-300 text-base">{pln(resources.total)}</Td>
               </tr>
             </tfoot>
@@ -1683,6 +1698,11 @@ function SaldoChart({ history, start }) {
 function TabPrzelicznik({ state, update, D, goto }) {
   const C = D.converter;
   const q = state.quality.resourceDefault;
+  const [hideOwned, setHideOwned] = useState(false);
+  const firmRids = C.lines.filter((l) => l.scope === 'firm').map((l) => l.rid);
+  const ownedCount = firmRids.filter((r) => state.owned && state.owned[r]).length;
+  const setAllOwned = (val) => update((n) => { firmRids.forEach((r) => { if (val) n.owned[r] = true; else delete n.owned[r]; }); });
+  const rows = C.lines.filter((l) => !(hideOwned && l.owned));
   return (
     <div>
       <Panel title="Przelicznik zasobów"
@@ -1721,16 +1741,31 @@ function TabPrzelicznik({ state, update, D, goto }) {
       ) : (
         <Fragment>
           <Panel title="Potrzebne zasoby — łącznie"
-            hint="Zapotrzebowanie zsumowane ze wszystkich usług. Cena = najtańszy dostawca dla danej jakości (możesz zmienić dostawcę i ceny w zakładkach Zasoby/Dostawcy)."
-            right={<button onClick={() => goto && goto('zasoby')} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Koszyk zakupów →</button>}>
+            hint="Zapotrzebowanie zsumowane ze wszystkich usług. Zasoby firmowe (1/firma) kupuje się raz — zaznacz „Posiadam”, a nie będą wliczane do kosztu ani pokazywane jako do kupienia."
+            right={
+              <div className="flex flex-wrap items-center gap-2 justify-end">
+                {firmRids.length > 0 && (
+                  ownedCount === firmRids.length
+                    ? <button onClick={() => setAllOwned(false)} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Odznacz firmowe</button>
+                    : <button onClick={() => setAllOwned(true)} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Mam już firmowe ✓</button>
+                )}
+                <button onClick={() => goto && goto('zasoby')} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Koszyk zakupów →</button>
+              </div>
+            }>
+            {ownedCount > 0 && (
+              <label className="flex items-center gap-2 text-xs text-slate-400 mb-3 cursor-pointer select-none">
+                <input type="checkbox" checked={hideOwned} onChange={(e) => setHideOwned(e.target.checked)} className="w-3.5 h-3.5 accent-sky-500" />
+                Ukryj zasoby oznaczone jako posiadane ({ownedCount})
+              </label>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="border-b border-slate-800">
-                  <Th>Zasób</Th><Th>Zakres</Th><Th num>Zapotrzebowanie</Th><Th num>Do kupienia</Th><Th>Najtańszy dostawca</Th><Th num>Cena/jedn.</Th><Th num>Koszt</Th>
+                  <Th>Zasób</Th><Th>Zakres</Th><Th num>Zapotrzebowanie</Th><Th num>Do kupienia</Th><Th>Najtańszy dostawca</Th><Th num>Cena/jedn.</Th><Th num>Koszt</Th><Th>Posiadam</Th>
                 </tr></thead>
                 <tbody>
-                  {C.lines.map((l) => (
-                    <tr key={l.rid} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                  {rows.map((l) => (
+                    <tr key={l.rid} className={'border-b border-slate-800/60 hover:bg-slate-800/30 ' + (l.owned ? 'opacity-45' : '')}>
                       <Td className="text-slate-200">{l.name} <span className="text-[10px] text-slate-500">{stars(l.quality)}</span></Td>
                       <Td>{l.scope === 'firm' ? <Badge tone="slate">1 / firma</Badge> : <Badge tone="sky">× przejazdy</Badge>}</Td>
                       <Td num>
@@ -1738,16 +1773,24 @@ function TabPrzelicznik({ state, update, D, goto }) {
                         {l.breakdown && l.breakdown.length > 1 && <div className="text-[10px] text-slate-500">{l.breakdown.map((b) => `${n0(b.trips)}×${b.per}`).join(' + ')}</div>}
                       </Td>
                       <Td num>
-                        <span className="font-semibold text-sky-300">{n0(l.units)}</span>
-                        {l.salesUnit > 1 && <div className="text-[10px] text-slate-500">{l.salesName}</div>}
+                        {l.owned ? <span className="text-slate-500">—</span> : <span className="font-semibold text-sky-300">{n0(l.units)}</span>}
+                        {!l.owned && l.salesUnit > 1 && <div className="text-[10px] text-slate-500">{l.salesName}</div>}
                       </Td>
-                      <Td>{l.supplier} {l.supplier === l.autoSupplier ? <span className="text-[10px] text-emerald-400">✓</span> : <span className="text-[10px] text-amber-400">(ręcznie)</span>}</Td>
-                      <Td num>{n0(l.unitPrice)}</Td>
-                      <Td num className="font-semibold">{pln(l.cost)}</Td>
+                      <Td>{l.owned ? <span className="text-slate-600">—</span> : <span>{l.supplier} {l.supplier === l.autoSupplier ? <span className="text-[10px] text-emerald-400">✓</span> : <span className="text-[10px] text-amber-400">(ręcznie)</span>}</span>}</Td>
+                      <Td num className={l.owned ? 'text-slate-600' : ''}>{n0(l.unitPrice)}</Td>
+                      <Td num className={l.owned ? 'text-slate-600 line-through' : 'font-semibold'}>{pln(l.cost)}</Td>
+                      <Td>
+                        {l.scope === 'firm'
+                          ? <input type="checkbox" checked={!!l.owned} onChange={(e) => update((n) => { if (e.target.checked) n.owned[l.rid] = true; else delete n.owned[l.rid]; })} className="w-4 h-4 accent-emerald-500" title="Zaznacz, jeśli zasób jest już kupiony (nie licz ponownie)" />
+                          : <span className="text-slate-600 text-xs">—</span>}
+                      </Td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot><tr className="border-t border-slate-700"><Td className="font-semibold">Razem</Td><Td></Td><Td></Td><Td></Td><Td></Td><Td></Td><Td num className="font-bold text-sky-300 text-base">{pln(C.total)}</Td></tr></tfoot>
+                <tfoot><tr className="border-t border-slate-700">
+                  <td colSpan={6} className="px-3 py-2 font-semibold text-slate-200">Razem do kupienia{ownedCount > 0 ? <span className="text-[11px] font-normal text-slate-500"> (bez {ownedCount} posiadanych)</span> : null}</td>
+                  <Td num className="font-bold text-sky-300 text-base">{pln(C.total)}</Td><Td></Td>
+                </tr></tfoot>
               </table>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1773,12 +1816,14 @@ function TabPrzelicznik({ state, update, D, goto }) {
                   <table className="w-full text-sm">
                     <tbody>
                       {ps.lines.map((l) => (
-                        <tr key={l.rid} className="border-b border-slate-800/40">
+                        <tr key={l.rid} className={'border-b border-slate-800/40 ' + (l.owned ? 'opacity-45' : '')}>
                           <Td className="text-slate-300 text-xs">{l.name}</Td>
                           <Td num className="text-xs">
                             {l.scope === 'firm' ? <span className="text-slate-500">1 / firma</span> : <span>{n0(l.rawQty)} {l.unit}</span>}
                           </Td>
-                          <Td num className="text-sky-300 font-medium">{n0(l.units)} <span className="text-[10px] text-slate-500">{l.salesUnit > 1 ? l.salesName : ''}</span></Td>
+                          <Td num className="font-medium">
+                            {l.owned ? <span className="text-[10px] text-emerald-400">posiadane ✓</span> : <span className="text-sky-300">{n0(l.units)} <span className="text-[10px] text-slate-500">{l.salesUnit > 1 ? l.salesName : ''}</span></span>}
+                          </Td>
                         </tr>
                       ))}
                     </tbody>

@@ -37,8 +37,10 @@ ciemny motyw, responsywność (na telefonie menu chowa się do szuflady).
 - Składki ZUS pracodawcy: +19% od brutto przy umowie o pracę (zlecenie bez narzutu).
 - Minimalne wynagrodzenie kierowcy: 4806 zł (walidacja ostrzega o wartości poniżej).
 - Paliwo w kartach po 1000 l, punkty poboru opłat w pakietach po 1200 — zaokrąglane w górę.
-- Zasoby firmowe (licencje, OC, monitoring, abonament giełdy) liczone raz na firmę;
-  zasoby per-przejazd (paliwo, przeglądy, punkty) mnożone przez prognozowany popyt.
+- Zasoby firmowe (licencje, OC, monitoring, abonament giełdy, doradca ADR) liczone raz na firmę;
+  zasoby per-przejazd (paliwo, przeglądy, punkty) mnożone przez liczbę przejazdów / prognozowany popyt.
+- Zasoby firmowe można oznaczyć jako **„Posiadam"** (już kupione) — wtedy nie są wliczane do
+  kosztu ani pokazywane jako „do kupienia" (kupuje się je raz na całą grę, nie co rundę).
 - Wszystkie obliczenia są transparentne — przy każdym module dostępne są wzory i wyniki pośrednie.
 
 ## Wzory
