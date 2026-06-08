@@ -17,12 +17,13 @@ w przeglądarce (`localStorage`); dostępny jest też eksport/import stanu w for
 | Zakładka | Funkcja |
 |---|---|
 | **Pulpit** | Kluczowe wskaźniki rundy, porównanie prognoza vs realizacja, ostrzeżenie o ujemnym saldzie. |
+| **Przelicznik zasobów** | Wpisujesz liczbę przejazdów dla usług → automatyczne przeliczenie zapotrzebowania na każdy zasób (paliwo→karty, punkty→pakiety, zasoby firmowe = 1) wraz z kosztem u najtańszego dostawcy. |
 | **Oferta i zatrudnienie** | Prognozowany popyt miesięczny, sumaryczne roboczogodziny per typ kierowcy i rekomendowana liczba etatów (z opcją ½ etatu). |
 | **Zasoby i zakupy** | Dokładne zapotrzebowanie na zasoby (zaokrąglanie do kart paliwa / pakietów punktów), koszyk z auto-wyborem najtańszego dostawcy, koszt per dostawca, ręczne nadpisanie; kalkulacja floty (CAPEX). |
 | **Magazyn** | Kupione / zużyte / pozostałe zasoby; decyzja magazynować (50 zł/dostawca) czy zwrócić (10% wartości) z rekomendacją tańszej opcji. |
 | **Finanse** | Bilans rundy: przychody − koszty (zasoby, wynagrodzenia z +19% ZUS dla UoP, magazyn, reklama, biuro, bank...). Narastające saldo przez 12 rund. |
 | **Utracona sprzedaż** | Realny popyt vs prognoza i diagnoza wąskiego gardła: zabrakło pracownika / sprzętu / którego konkretnie zasobu. |
-| **Dostawcy (cennik)** | W pełni edytowalna tabela cen 6 dostawców × 9 zasobów × 3 poziomy jakości. |
+| **Dostawcy (cennik)** | W pełni edytowalna tabela cen 6 dostawców × 11 zasobów × 3 poziomy jakości. |
 | **Import / Pliki** | Wczytywanie cenników dostawców i stanów magazynowych z plików **.xlsx / .xls / .csv** (przeciągnij-i-upuść). Auto-wykrywanie kolumn i nazw zasobów + ręczne mapowanie, podgląd arkusza do analizy. Dane trafiają do cennika i magazynu. |
 | **Historia rund** | Zatwierdzanie rund, wykres salda, eksport podsumowania. |
 
@@ -47,21 +48,31 @@ Liczba pakietów punktów       = ⌈ Σ (popyt × pkt/przejazd) / 1200 ⌉
 Wynik rundy                   = przychody − koszty
 ```
 
-## Uwaga o danych (ważne)
+## Dane (z plików gry)
 
-Dane usług, sprzętu, wymagań zasobowych i reguł gry są wbudowane na stałe zgodnie z instrukcją.
-Pliki **`Dostawca*.xlsx`** z pełnymi cennikami 6 dostawców **nie były dołączone** do projektu,
-dlatego:
+Wbudowane na stałe są **rzeczywiste dane z plików „Wymagania dotyczące usługi"** — 5 usług:
 
-- ceny dostawcy **Bis** pochodzą wprost z instrukcji,
-- dla pozostałych dostawców (DealTag, FullService, InterShop, OfficeShop, Traftixx) wstawiono
-  **ceny referencyjne** z instrukcji (oznaczone „ref." w zakładce Dostawcy),
-- **roboczogodziny** dla usług całopojazdowych (800 km i Fresh 600 km) przyjęto z proporcji
-  km (16 i 12 rbh) — oznaczone i edytowalne.
+1. Przewóz osób – krajowy (600 km)
+2. Przewóz osób – krajowy (1200 km)
+3. Przewóz całopojazdowy – krajowy 24t (800 km)
+4. Przewóz całopojazdowy ADR – krajowy 24t (1600 km)
+5. Przewóz całopojazdowy – międzynarodowy 24t (2400 km)
 
-Wszystkie te wartości można poprawić bezpośrednio w aplikacji (zakładka **Dostawcy** oraz pola
-rbh w zakładce **Oferta**). Po wpisaniu dokładnych cen z plików gry optymalizator natychmiast
-je uwzględni. Żadna cena nie jest zgadywana — pola edytowalne są oznaczone.
+Dla każdej: sprzęt, typ kierowcy (ze średnimi wynagrodzeniami wg jakości), zasoby firmowe
+i per-przejazd oraz ceny (średnie rynkowe wg jakości). Punkty poboru opłat = dystans w km,
+paliwo = 0,1 l/km (osoby) lub 0,4 l/km (całopojazdowy).
+
+Czego brakuje (do uzupełnienia):
+
+- **Ceny per dostawca** — pliki to wymagania usług, a nie cenniki dostawców. Znane są ceny
+  **Bis** (z instrukcji); pozostali (DealTag, FullService, InterShop, OfficeShop, Traftixx)
+  są zasiani **średnimi cenami** z plików (oznaczone „ref."). Wgraj `Dostawca*.xlsx` w zakładce
+  **Import / Pliki** albo wpisz ceny ręcznie w **Dostawcy** — optymalizator uwzględni je od razu.
+- **Roboczogodziny (rbh)** dla usług całopojazdowych — pliki ich nie zawierają, więc przyjęto
+  proporcję 1 rbh / 50 km (800→16, 1600→32, 2400→48 rbh; usługi osobowe: 12 i 24 z instrukcji).
+  Wartości oznaczone i edytowalne w zakładce **Oferta**.
+
+Żadna cena nie jest zgadywana — pola założone/edytowalne są wyraźnie oznaczone.
 
 **Najszybszy sposób uzupełnienia danych:** w zakładce **Import / Pliki** wgraj oryginalne
 pliki `Dostawca*.xlsx` — aplikacja automatycznie rozpozna zasoby i kolumny cen (3 poziomy

@@ -69,69 +69,76 @@ const GAME = {
 const QUALITY_LABEL = { 1: 'niska', 2: 'średnia', 3: 'wysoka' };
 const stars = (q) => '★'.repeat(q) + '☆'.repeat(3 - q);
 
-/* ---- Typy pracowników ---- */
+/* ---- Typy pracowników.  wages = średnie wynagrodzenie wg jakości [1,2,3] (z plików gry) ---- */
 const WORKERS = {
-  kier_autokar: { name: 'Kierowca krajowy autokaru', min: 4806 },
-  kier_ciagnik: { name: 'Kierowca krajowy ciągnika siodłowego z naczepą', min: 4806 },
+  kier_autokar: { name: 'Kierowca krajowy autokaru', min: 4806, wages: [5748, 6413, 7986] },
+  kier_ciagnik: { name: 'Kierowca krajowy ciągnika siodłowego z naczepą', min: 4806, wages: [7237, 7563, 9680] },
+  kier_miedzy:  { name: 'Kierowca międzynarodowy ciągnika siodłowego z naczepą', min: 4806, wages: [8524, 8833, 10648] },
 };
 
-/* ---- Sprzęt (zasoby trwałe). Ceny wg jakości [1,2,3] – z instrukcji ---- */
+/* ---- Sprzęt (zasoby trwałe). Ceny wg jakości [1,2,3] – z plików gry ---- */
 const EQUIPMENT = {
-  bus_osobowy:      { name: 'Bus osobowy',        prices: [2667, 3333, 4333] },
-  autokar:          { name: 'Autokar',            prices: [6167, 7000, 8333] },
-  ciagnik:          { name: 'Ciągnik siodłowy',   prices: [900, 1667, 2700] },
-  naczepa:          { name: 'Naczepa',            prices: [667, 833, 1000] },
-  naczepa_chlodnia: { name: 'Naczepa-chłodnia',   prices: [1233, 1567, 1567] },
-  gps:              { name: 'Nawigacja GPS',      prices: [500, 600, 700] },
-  telefon:          { name: 'Telefon komórkowy',  prices: [100, 150, 200] },
+  bus_osobowy:  { name: 'Bus osobowy',                prices: [2667, 3333, 4333] },
+  autokar:      { name: 'Autokar',                    prices: [6167, 7000, 8333] },
+  ciagnik:      { name: 'Ciągnik siodłowy',           prices: [900, 1667, 2700] },
+  naczepa:      { name: 'Naczepa',                    prices: [667, 833, 1000] },
+  dodatkowe_adr:{ name: 'Dodatkowe wyposażenie ADR',  prices: [1000, 1200, 1400] },
+  gps:          { name: 'Nawigacja GPS',              prices: [500, 600, 700] },
+  telefon:      { name: 'Telefon komórkowy',          prices: [100, 150, 200] },
 };
 
 /* ---- Zasoby konsumowalne (kupowane u dostawców).
-   scope: 'firm' = raz na całą firmę, 'trip' = mnożone przez liczbę przejazdów/klientów.
-   ref = ceny referencyjne z instrukcji wg jakości [1,2,3] (per jednostka sprzedaży).
+   scope: 'firm' = raz na całą firmę, 'trip' = mnożone przez liczbę przejazdów.
+   ref = średnia cena zasobu wg jakości [1,2,3] (z plików gry, per jednostka sprzedaży).
    salesUnit = wielkość jednostki sprzedaży (l/pkt), salesName = nazwa jednostki. ---- */
 const RESOURCES = {
-  lic_osob:   { name: 'Licencja na krajowy przewóz osób',         scope: 'firm', ref: [688, 699, 720] },
-  lic_rzeczy: { name: 'Licencja na krajowy przewóz rzeczy',       scope: 'firm', ref: [772, 801, 817] },
-  lic_transp: { name: 'Licencja transportowa',                    scope: 'firm', ref: [779, 801, 811] },
-  monitoring: { name: 'Oprogramowanie monitoring',                scope: 'firm', ref: [755, 869, 1002] },
-  oc:         { name: 'Ubezpieczenie OC',                         scope: 'firm', ref: [2628, 3511, 4720] },
-  gielda:     { name: 'Roczny abonament do giełdy transportowej', scope: 'firm', ref: [3509, 4088, 4598] },
-  paliwo:     { name: 'Paliwo',            scope: 'trip', unit: 'l',   salesUnit: 1000, salesName: 'karta 1000 l', ref: [5095, 5256, 5358] },
-  przeglad:   { name: 'Przegląd serwisowy', scope: 'trip', unit: 'szt', salesUnit: 1,  salesName: 'szt',          ref: [776, 915, 1028] },
-  punkty:     { name: 'Punkty poboru opłat', scope: 'trip', unit: 'pkt', salesUnit: 1200, salesName: 'pakiet 1200 pkt', ref: [221, 232, 241] },
+  lic_osob:    { name: 'Licencja na krajowy przewóz osób',          scope: 'firm', ref: [683, 697, 707] },
+  lic_rzeczy:  { name: 'Licencja na krajowy przewóz rzeczy',        scope: 'firm', ref: [787, 803, 822] },
+  lic_miedzy:  { name: 'Licencja na międzynarodowy przewóz rzeczy', scope: 'firm', ref: [3917, 4030, 4110] },
+  lic_transp:  { name: 'Licencja transportowa',                     scope: 'firm', ref: [781, 800, 816] },
+  monitoring:  { name: 'Oprogramowanie - monitoring pojazdów',      scope: 'firm', ref: [760, 887, 1024] },
+  oc:          { name: 'Roczne ubezpieczenie OC przewoźnika',       scope: 'firm', ref: [2695, 3465, 4706] },
+  gielda:      { name: 'Roczny abonament do giełdy transportowej',  scope: 'firm', ref: [3558, 4170, 4623] },
+  doradca_adr: { name: 'Doradca ds. bezpieczeństwa ADR',            scope: 'firm', ref: [3582, 4073, 4534] },
+  paliwo:      { name: 'Paliwo',             scope: 'trip', unit: 'l',   salesUnit: 1000, salesName: 'karta 1000 l',     ref: [5082, 5272, 5426] },
+  przeglad:    { name: 'Przegląd serwisowy', scope: 'trip', unit: 'szt', salesUnit: 1,    salesName: 'szt',             ref: [776, 931, 1049] },
+  punkty:      { name: 'Punkty elektronicznego systemu poboru opłat', scope: 'trip', unit: 'pkt', salesUnit: 1200, salesName: 'pakiet 1200 pkt', ref: [220, 225, 232] },
 };
 const RES_IDS = Object.keys(RESOURCES);
 
-/* ---- Usługi.  rbhAssumed = wartość przyjęta z proporcji km (brak w instrukcji) ---- */
+/* ---- Usługi (z plików „Wymagania dotyczące usługi").
+   Pliki nie zawierają rbh — dla usług całopojazdowych rbh przyjęto z proporcji km
+   (1 rbh / 50 km, jak dla usług osobowych z instrukcji): oznaczone rbhAssumed. ---- */
 const SERVICES = {
   os600: {
     name: 'Przewóz osób – krajowy (600 km)', rbh: 12, worker: 'kier_autokar',
     equipment: ['bus_osobowy', 'gps', 'telefon'],
     firm: ['lic_osob', 'lic_transp', 'monitoring', 'oc'],
     trip: { paliwo: 60, przeglad: 1, punkty: 600 },
-    defaultPrice: 0,
   },
   os1200: {
     name: 'Przewóz osób – krajowy (1200 km)', rbh: 24, worker: 'kier_autokar',
     equipment: ['autokar', 'gps', 'telefon'],
     firm: ['lic_osob', 'lic_transp', 'monitoring', 'oc'],
     trip: { paliwo: 120, przeglad: 1, punkty: 1200 },
-    defaultPrice: 0,
   },
   cargo800: {
     name: 'Przewóz całopojazdowy – krajowy 24t (800 km)', rbh: 16, rbhAssumed: true, worker: 'kier_ciagnik',
     equipment: ['ciagnik', 'naczepa', 'gps', 'telefon'],
     firm: ['lic_rzeczy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
     trip: { paliwo: 320, przeglad: 1, punkty: 800 },
-    defaultPrice: 0,
   },
-  fresh600: {
-    name: 'Przewóz całopojazdowy Fresh – krajowy 22t (600 km)', rbh: 12, rbhAssumed: true, worker: 'kier_ciagnik',
-    equipment: ['ciagnik', 'naczepa_chlodnia', 'gps', 'telefon'],
-    firm: ['lic_rzeczy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
-    trip: { paliwo: 240, przeglad: 1, punkty: 600 },
-    defaultPrice: 0,
+  adr1600: {
+    name: 'Przewóz całopojazdowy ADR – krajowy 24t (1600 km)', rbh: 32, rbhAssumed: true, worker: 'kier_ciagnik',
+    equipment: ['ciagnik', 'dodatkowe_adr', 'naczepa', 'gps', 'telefon'],
+    firm: ['doradca_adr', 'lic_rzeczy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
+    trip: { paliwo: 640, przeglad: 1, punkty: 1600 },
+  },
+  intl2400: {
+    name: 'Przewóz całopojazdowy – międzynarodowy 24t (2400 km)', rbh: 48, rbhAssumed: true, worker: 'kier_miedzy',
+    equipment: ['ciagnik', 'naczepa', 'gps', 'telefon'],
+    firm: ['lic_rzeczy', 'lic_miedzy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
+    trip: { paliwo: 960, przeglad: 1, punkty: 2400 },
   },
 };
 const SVC_IDS = Object.keys(SERVICES);
@@ -191,9 +198,9 @@ function priceAt(state, supplier, rid, q) {
 /* ============================================================================
    STAN POCZĄTKOWY
    ========================================================================== */
-const STORAGE_KEY = 'revas-tsl-v1';
+const STORAGE_KEY = 'revas-tsl-v2';
 
-const svcDefault = () => ({ active: false, popytRoczny: 0, sezonowosc: 1, cena: 0, rabat: 0, realny: '' });
+const svcDefault = () => ({ active: false, popytRoczny: 0, sezonowosc: 1, cena: 0, rabat: 0, realny: '', trips: 0 });
 
 function defaultState() {
   const services = {};
@@ -201,7 +208,7 @@ function defaultState() {
   return {
     meta: { round: 1, startCapital: GAME.KAPITAL_START },
     quality: { resourceDefault: 2, equipmentDefault: 2 },
-    rbhOverride: { cargo800: 16, fresh600: 12 },
+    rbhOverride: { cargo800: 16, adr1600: 32, intl2400: 48 },
     services,
     resourceQuality: {},      // rid -> 1..3 (override)
     supplierChoice: {},       // rid -> supplier (manual override)
@@ -209,6 +216,7 @@ function defaultState() {
     wages: {
       kier_autokar: { wage: 4806, umowa: 'uop' },
       kier_ciagnik: { wage: 4806, umowa: 'uop' },
+      kier_miedzy: { wage: 4806, umowa: 'uop' },
     },
     finance: {
       reklama: 0, biuro: 0, bank: 0,
@@ -242,7 +250,13 @@ function migrate(s) {
   out.finance = { ...d.finance, ...(s.finance || {}) };
   out.wages = { ...d.wages, ...(s.wages || {}) };
   SVC_IDS.forEach((id) => { out.services[id] = { ...svcDefault(), ...((s.services || {})[id] || {}) }; });
-  if (!out.supplierPrices) out.supplierPrices = seedSupplierPrices();
+  // upewnij się, że macierz cen pokrywa wszystkich dostawców i wszystkie aktualne zasoby
+  const seed = seedSupplierPrices();
+  if (!out.supplierPrices) out.supplierPrices = seed;
+  SUPPLIERS.forEach((sup) => {
+    if (!out.supplierPrices[sup]) out.supplierPrices[sup] = {};
+    RES_IDS.forEach((r) => { if (!Array.isArray(out.supplierPrices[sup][r])) out.supplierPrices[sup][r] = seed[sup][r].slice(); });
+  });
   if (!Array.isArray(out.inventory)) out.inventory = [];
   if (!Array.isArray(out.history)) out.history = [];
   return out;
@@ -502,6 +516,59 @@ function computeLostSales(state, offer, resources, equipment) {
   return { issues, perService, lostRevenue };
 }
 
+// Przelicznik: z liczby przejazdów (state.services[id].trips) → zapotrzebowanie na zasoby
+function computeConverter(state) {
+  const active = SVC_IDS.filter((id) => num(state.services[id].trips) > 0);
+
+  const firmSet = new Set();
+  active.forEach((id) => SERVICES[id].firm.forEach((r) => firmSet.add(r)));
+
+  const tripRaw = {}, tripBreak = {};
+  active.forEach((id) => {
+    const t = num(state.services[id].trips);
+    Object.entries(SERVICES[id].trip).forEach(([rid, per]) => {
+      tripRaw[rid] = (tripRaw[rid] || 0) + t * per;
+      (tripBreak[rid] = tripBreak[rid] || []).push({ sid: id, trips: t, per, qty: t * per });
+    });
+  });
+
+  const lines = [];
+  const addLine = (rid, rawQty) => {
+    const R = RESOURCES[rid];
+    const q = resQuality(state, rid);
+    const salesUnit = R.salesUnit || 1;
+    const units = salesUnit > 1 ? Math.ceil(rawQty / salesUnit) : Math.ceil(rawQty);
+    const auto = cheapestSupplier(state, rid, q);
+    const chosen = state.supplierChoice[rid] || auto.supplier;
+    const unitPrice = priceAt(state, chosen, rid, q);
+    lines.push({
+      rid, name: R.name, scope: R.scope, quality: q, rawQty, salesUnit, salesName: R.salesName || 'szt',
+      unit: R.unit || 'szt', units, supplier: chosen, autoSupplier: auto.supplier, unitPrice, cost: units * unitPrice,
+      breakdown: tripBreak[rid] || null,
+    });
+  };
+  Array.from(firmSet).forEach((rid) => addLine(rid, 1));
+  Object.keys(tripRaw).forEach((rid) => addLine(rid, tripRaw[rid]));
+  lines.sort((a, b) => (a.scope === b.scope ? a.name.localeCompare(b.name, 'pl') : a.scope === 'firm' ? -1 : 1));
+
+  const bySupplier = {};
+  let total = 0;
+  lines.forEach((l) => { bySupplier[l.supplier] = (bySupplier[l.supplier] || 0) + l.cost; total += l.cost; });
+
+  const perService = active.map((id) => {
+    const t = num(state.services[id].trips);
+    const rl = [];
+    SERVICES[id].firm.forEach((rid) => rl.push({ rid, name: RESOURCES[rid].name, scope: 'firm', perTrip: null, rawQty: 1, units: 1, unit: 'szt', salesName: '1 / firma' }));
+    Object.entries(SERVICES[id].trip).forEach(([rid, per]) => {
+      const R = RESOURCES[rid]; const raw = t * per; const su = R.salesUnit || 1;
+      rl.push({ rid, name: R.name, scope: 'trip', perTrip: per, rawQty: raw, units: su > 1 ? Math.ceil(raw / su) : Math.ceil(raw), unit: R.unit || 'szt', salesName: R.salesName || 'szt' });
+    });
+    return { sid: id, trips: t, lines: rl };
+  });
+
+  return { active, lines, perService, bySupplier, total };
+}
+
 /* ============================================================================
    IMPORT PLIKÓW (XLSX / CSV) — wczytywanie cenników i danych magazynowych
    ========================================================================== */
@@ -527,14 +594,16 @@ const normTxt = (s) => deburr(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(
 // Słowa kluczowe do dopasowania nazw zasobów z dowolnego układu pliku
 const RES_KEYWORDS = {
   lic_osob:   ['licencja osob', 'przewoz osob', 'krajowy przewoz osob', 'krajowa osob', 'osob', 'pasazer'],
-  lic_rzeczy: ['licencja rzeczy', 'przewoz rzeczy', 'krajowy przewoz rzeczy', 'rzeczy', 'towar', 'ladunk'],
+  lic_rzeczy: ['krajowy przewoz rzeczy', 'krajowa rzeczy', 'krajowy rzeczy', 'towar', 'ladunk'],
+  lic_miedzy: ['miedzynarodowy przewoz rzeczy', 'miedzynarodowy rzeczy', 'miedzynarodow'],
   lic_transp: ['licencja transportowa', 'transportowa'],
-  monitoring: ['monitoring', 'oprogramowanie monitoring', 'oprogramowanie', 'sledzenie'],
-  oc:         ['ubezpieczenie oc', 'oc', 'ubezpieczenie', 'ubezp'],
+  monitoring: ['monitoring', 'oprogramowanie monitoring', 'oprogramowanie', 'monitoring pojazd', 'sledzenie'],
+  oc:         ['ubezpieczenie oc', 'odpowiedzialnosci cywilnej', 'przewoznika', 'oc', 'ubezpieczenie', 'ubezp'],
   gielda:     ['gield', 'abonament gield', 'abonament', 'roczny abonament'],
+  doradca_adr:['doradca', 'doradca adr', 'bezpieczenstwa adr', 'doradca ds bezpieczenstwa'],
   paliwo:     ['paliwo', 'diesel', 'olej napedowy', 'karta paliwo'],
   przeglad:   ['przeglad serwisowy', 'przeglad', 'serwis'],
-  punkty:     ['punkty poboru', 'punkty poboru oplat', 'poboru oplat', 'punkty', 'myto', 'oplat drog'],
+  punkty:     ['punkty poboru', 'punkty elektronicznego', 'poboru oplat', 'punkty', 'myto', 'oplat drog'],
 };
 
 function matchResource(text) {
@@ -1246,6 +1315,14 @@ function TabFinanse({ state, update, D }) {
                   <Td num>
                     <div className="w-28 ml-auto"><NumInput value={l.wage} onChange={(v) => update((n) => { n.wages[l.w].wage = num(v); })} suffix="zł" /></div>
                     {l.belowMin && <div className="text-[10px] text-red-400 mt-0.5">⚠ poniżej min. {n0(l.min)} zł</div>}
+                    {WORKERS[l.w].wages && (
+                      <div className="flex gap-1 justify-end mt-1">
+                        {WORKERS[l.w].wages.map((w, qi) => (
+                          <button key={qi} title={'śr. rynkowa ' + QUALITY_LABEL[qi + 1]} onClick={() => update((n) => { n.wages[l.w].wage = w; })}
+                            className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400">{stars(qi + 1)} {n0(w)}</button>
+                        ))}
+                      </div>
+                    )}
                   </Td>
                   <Td num>{pln(l.perEtat)} {l.zus > 0 && <span className="text-[10px] text-slate-500">(+19%)</span>}</Td>
                   <Td num className="font-semibold">{pln(l.cost)}</Td>
@@ -1399,8 +1476,8 @@ function TabDostawcy({ state, update, goto }) {
           <span>ℹ️</span>
           <div>
             <b>O danych:</b> ceny dostawcy <b>Bis</b> pochodzą z instrukcji gry. Dla pozostałych dostawców (DealTag, FullService, InterShop, OfficeShop, Traftixx)
-            wstawiono <b>ceny referencyjne</b> z instrukcji (oznaczone „ref.”) — pliki <code className="bg-slate-950 px-1 rounded">Dostawca*.xlsx</code> nie były dołączone do projektu.
-            Wpisz dokładne ceny z plików gry tutaj, a optymalizator natychmiast je uwzględni.
+            wstawiono <b>średnie ceny rynkowe</b> z plików „Wymagania dotyczące usługi" (oznaczone „ref.") — dokładne cenniki per dostawca (<code className="bg-slate-950 px-1 rounded">Dostawca*.xlsx</code>) nie zostały jeszcze wczytane.
+            Wpisz je tutaj albo wgraj plik w zakładce <b>Import / Pliki</b> — optymalizator natychmiast je uwzględni.
           </div>
         </div>
       </Panel>
@@ -1527,6 +1604,122 @@ function SaldoChart({ history, start }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/* ============================================================================
+   ZAKŁADKA: PRZELICZNIK ZASOBÓW  (liczba przejazdów → zapotrzebowanie)
+   ========================================================================== */
+function TabPrzelicznik({ state, update, D, goto }) {
+  const C = D.converter;
+  const q = state.quality.resourceDefault;
+  return (
+    <div>
+      <Panel title="Przelicznik zasobów"
+        hint="Wpisz liczbę przejazdów dla wybranych usług — zapotrzebowanie na każdy zasób przeliczy się automatycznie. Paliwo zaokrąglane w górę do kart 1000 l, punkty do pakietów 1200; zasoby firmowe (licencje, OC, monitoring, giełda, doradca ADR) liczone raz na firmę.">
+        <div className="flex items-center gap-3 flex-wrap mb-4">
+          <span className="text-sm text-slate-300">Jakość zasobów:</span>
+          <QualityPicker value={q} onChange={(v) => update((n) => { n.quality.resourceDefault = v; })} />
+          <button onClick={() => update((n) => { SVC_IDS.forEach((id) => { n.services[id].trips = 0; }); })} className="text-xs text-sky-400 hover:text-sky-300">wyzeruj przejazdy</button>
+          <button onClick={() => update((n) => { SVC_IDS.forEach((id) => { n.services[id].trips = Math.round((num(n.services[id].popytRoczny) / 12) * num(n.services[id].sezonowosc)); }); })} className="text-xs text-sky-400 hover:text-sky-300">użyj prognozy z Oferty</button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-800">
+              <Th>Usługa</Th><Th>Pojazd / kierowca</Th><Th num>Paliwo/przej.</Th><Th num>Punkty/przej.</Th><Th num>Liczba przejazdów</Th>
+            </tr></thead>
+            <tbody>
+              {SVC_IDS.map((id) => {
+                const S = SERVICES[id];
+                return (
+                  <tr key={id} className={'border-b border-slate-800/60 ' + (num(state.services[id].trips) > 0 ? 'bg-slate-800/20' : '')}>
+                    <Td className="text-slate-200 max-w-[280px]">{S.name}</Td>
+                    <Td className="text-xs text-slate-400">{EQUIPMENT[S.equipment[0]].name} · {WORKERS[S.worker].name.replace('Kierowca ', '').replace(' ciągnika siodłowego z naczepą', ' (ciągnik)')}</Td>
+                    <Td num className="text-slate-400">{S.trip.paliwo} l</Td>
+                    <Td num className="text-slate-400">{n0(S.trip.punkty)} pkt</Td>
+                    <Td num><div className="w-28 ml-auto"><NumInput value={state.services[id].trips} onChange={(v) => update((n) => { n.services[id].trips = num(v); })} placeholder="0" /></div></Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      {C.active.length === 0 ? (
+        <Panel><Empty>Wpisz liczbę przejazdów przynajmniej dla jednej usługi, aby przeliczyć zapotrzebowanie na zasoby.</Empty></Panel>
+      ) : (
+        <Fragment>
+          <Panel title="Potrzebne zasoby — łącznie"
+            hint="Zapotrzebowanie zsumowane ze wszystkich usług. Cena = najtańszy dostawca dla danej jakości (możesz zmienić dostawcę i ceny w zakładkach Zasoby/Dostawcy)."
+            right={<button onClick={() => goto && goto('zasoby')} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Koszyk zakupów →</button>}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b border-slate-800">
+                  <Th>Zasób</Th><Th>Zakres</Th><Th num>Zapotrzebowanie</Th><Th num>Do kupienia</Th><Th>Najtańszy dostawca</Th><Th num>Cena/jedn.</Th><Th num>Koszt</Th>
+                </tr></thead>
+                <tbody>
+                  {C.lines.map((l) => (
+                    <tr key={l.rid} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                      <Td className="text-slate-200">{l.name} <span className="text-[10px] text-slate-500">{stars(l.quality)}</span></Td>
+                      <Td>{l.scope === 'firm' ? <Badge tone="slate">1 / firma</Badge> : <Badge tone="sky">× przejazdy</Badge>}</Td>
+                      <Td num>
+                        {l.scope === 'firm' ? '1' : <span>{n0(l.rawQty)} {l.unit}</span>}
+                        {l.breakdown && l.breakdown.length > 1 && <div className="text-[10px] text-slate-500">{l.breakdown.map((b) => `${n0(b.trips)}×${b.per}`).join(' + ')}</div>}
+                      </Td>
+                      <Td num>
+                        <span className="font-semibold text-sky-300">{n0(l.units)}</span>
+                        {l.salesUnit > 1 && <div className="text-[10px] text-slate-500">{l.salesName}</div>}
+                      </Td>
+                      <Td>{l.supplier} {l.supplier === l.autoSupplier ? <span className="text-[10px] text-emerald-400">✓</span> : <span className="text-[10px] text-amber-400">(ręcznie)</span>}</Td>
+                      <Td num>{n0(l.unitPrice)}</Td>
+                      <Td num className="font-semibold">{pln(l.cost)}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr className="border-t border-slate-700"><Td className="font-semibold">Razem</Td><Td></Td><Td></Td><Td></Td><Td></Td><Td></Td><Td num className="font-bold text-sky-300 text-base">{pln(C.total)}</Td></tr></tfoot>
+              </table>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {Object.entries(C.bySupplier).sort((a, b) => b[1] - a[1]).map(([s, c]) => (
+                <span key={s} className="text-xs px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">{s}: <b className="text-slate-100">{pln(c)}</b></span>
+              ))}
+            </div>
+            <Formula>
+              <div>Zasób per-przejazd: ilość = Σ(liczba przejazdów usługi × zapotrzebowanie na przejazd), a następnie zaokrąglenie w górę do jednostek sprzedaży.</div>
+              <div>Paliwo: litry / {GAME.PALIWO_KARTA} → ⌈ ⌉ = liczba kart. Punkty: pkt / {GAME.PUNKTY_PAKIET} → ⌈ ⌉ = liczba pakietów. Przegląd: 1 / przejazd.</div>
+              <div>Zasób firmowy: zawsze 1 (kupowany raz na firmę, niezależnie od liczby usług i przejazdów).</div>
+            </Formula>
+          </Panel>
+
+          <Panel title="Szczegóły per usługa">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {C.perService.map((ps) => (
+                <div key={ps.sid} className="border border-slate-700 rounded-xl p-4 bg-slate-900/60">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="text-sm font-medium text-slate-100">{SERVICES[ps.sid].name}</div>
+                    <Badge tone="sky">{n0(ps.trips)} przejazdów</Badge>
+                  </div>
+                  <table className="w-full text-sm">
+                    <tbody>
+                      {ps.lines.map((l) => (
+                        <tr key={l.rid} className="border-b border-slate-800/40">
+                          <Td className="text-slate-300 text-xs">{l.name}</Td>
+                          <Td num className="text-xs">
+                            {l.scope === 'firm' ? <span className="text-slate-500">1 / firma</span> : <span>{n0(l.rawQty)} {l.unit}</span>}
+                          </Td>
+                          <Td num className="text-sky-300 font-medium">{n0(l.units)} <span className="text-[10px] text-slate-500">{l.salesUnit > 1 ? l.salesName : ''}</span></Td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </Fragment>
+      )}
     </div>
   );
 }
@@ -1861,6 +2054,7 @@ function IOModal({ state, setState, onClose }) {
    ========================================================================== */
 const TABS = [
   ['pulpit', 'Pulpit'],
+  ['przelicznik', 'Przelicznik zasobów'],
   ['oferta', 'Oferta i zatrudnienie'],
   ['zasoby', 'Zasoby i zakupy'],
   ['magazyn', 'Magazyn'],
@@ -1890,7 +2084,8 @@ function App() {
     const storage = computeStorage(state);
     const finance = computeFinance(state, offer, resources, equipment, wages, storage);
     const lost = computeLostSales(state, offer, resources, equipment);
-    return { offer, resources, equipment, wages, storage, finance, lost };
+    const converter = computeConverter(state);
+    return { offer, resources, equipment, wages, storage, finance, lost, converter };
   }, [state]);
 
   const tabProps = { state, update, setState, D, goto: setTab, files, setFiles };
@@ -1933,6 +2128,7 @@ function App() {
 
       <main className="max-w-[1500px] mx-auto px-4 sm:px-6 py-6">
         {tab === 'pulpit' && <TabPulpit {...tabProps} />}
+        {tab === 'przelicznik' && <TabPrzelicznik {...tabProps} />}
         {tab === 'oferta' && <TabOferta {...tabProps} />}
         {tab === 'zasoby' && <TabZasoby {...tabProps} />}
         {tab === 'magazyn' && <TabMagazyn {...tabProps} />}
