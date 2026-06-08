@@ -6,6 +6,11 @@
 <title>REVAS · Centrum dowodzenia (TSL)</title>
 <meta name="description" content="Narzędzie wspomagające prowadzenie symulacji biznesowej REVAS — branża transportowa (TSL)." />
 
+<!-- Fonty -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+
 <!-- React + Tailwind + Babel (CDN). Wymagany dostęp do internetu przy pierwszym otwarciu. -->
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
@@ -16,28 +21,46 @@
   tailwind.config = {
     theme: {
       extend: {
-        fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'] },
+        fontFamily: {
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'],
+          display: ['Sora', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        },
+        colors: {
+          brand: { 50:'#eff6ff',100:'#dbeafe',200:'#bfdbfe',300:'#93c5fd',400:'#60a5fa',500:'#3b82f6',600:'#2563eb',700:'#1d4ed8' },
+          ink: { 950:'#070b16', 900:'#0b1120', 850:'#0e1626', 800:'#131c30', 700:'#1c2740' },
+        },
+        boxShadow: { card: '0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.5)' },
       },
     },
   };
 </script>
 <style>
   html { scroll-behavior: smooth; }
-  body { -webkit-font-smoothing: antialiased; }
-  /* tabular figures for finance tables */
+  body {
+    -webkit-font-smoothing: antialiased;
+    background-color: #070b16;
+    background-image:
+      radial-gradient(900px 500px at 12% -8%, rgba(37,99,235,.16), transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, rgba(16,185,129,.10), transparent 55%);
+    background-attachment: fixed;
+  }
   .tnum { font-variant-numeric: tabular-nums; }
-  /* thin scrollbar */
+  .font-display { font-family: 'Sora','Inter',sans-serif; }
   ::-webkit-scrollbar { height: 10px; width: 10px; }
-  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb { background: #243049; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover { background: #2f3d5c; }
   ::-webkit-scrollbar-track { background: transparent; }
   input[type="number"]::-webkit-outer-spin-button,
   input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input[type="number"] { -moz-appearance: textfield; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .spinner { width: 28px; height: 28px; border: 3px solid #1e293b; border-top-color: #38bdf8; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .animate-fade { animation: fadeUp .25s ease both; }
+  .nav-link { transition: background .15s, color .15s; }
 </style>
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans">
+<body class="text-slate-100 font-sans">
 
 <div id="root">
   <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#94a3b8;font-family:system-ui">
@@ -82,6 +105,7 @@ const EQUIPMENT = {
   autokar:      { name: 'Autokar',                    prices: [6167, 7000, 8333] },
   ciagnik:      { name: 'Ciągnik siodłowy',           prices: [900, 1667, 2700] },
   naczepa:      { name: 'Naczepa',                    prices: [667, 833, 1000] },
+  naczepa_chlodnia: { name: 'Naczepa - chłodnia',     prices: [1233, 1567, 1567] },
   dodatkowe_adr:{ name: 'Dodatkowe wyposażenie ADR',  prices: [1000, 1200, 1400] },
   gps:          { name: 'Nawigacja GPS',              prices: [500, 600, 700] },
   telefon:      { name: 'Telefon komórkowy',          prices: [100, 150, 200] },
@@ -128,6 +152,12 @@ const SERVICES = {
     firm: ['lic_rzeczy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
     trip: { paliwo: 320, przeglad: 1, punkty: 800 },
   },
+  fresh600: {
+    name: 'Przewóz całopojazdowy Fresh – krajowy 22t (600 km)', rbh: 12, rbhAssumed: true, worker: 'kier_ciagnik',
+    equipment: ['ciagnik', 'naczepa_chlodnia', 'gps', 'telefon'],
+    firm: ['lic_rzeczy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
+    trip: { paliwo: 240, przeglad: 1, punkty: 600 },
+  },
   adr1600: {
     name: 'Przewóz całopojazdowy ADR – krajowy 24t (1600 km)', rbh: 32, rbhAssumed: true, worker: 'kier_ciagnik',
     equipment: ['ciagnik', 'dodatkowe_adr', 'naczepa', 'gps', 'telefon'],
@@ -139,6 +169,12 @@ const SERVICES = {
     equipment: ['ciagnik', 'naczepa', 'gps', 'telefon'],
     firm: ['lic_rzeczy', 'lic_miedzy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
     trip: { paliwo: 960, przeglad: 1, punkty: 2400 },
+  },
+  adr_intl3200: {
+    name: 'Przewóz całopojazdowy ADR – międzynarodowy 24t (3200 km)', rbh: 64, rbhAssumed: true, worker: 'kier_miedzy',
+    equipment: ['ciagnik', 'dodatkowe_adr', 'naczepa', 'gps', 'telefon'],
+    firm: ['doradca_adr', 'lic_rzeczy', 'lic_miedzy', 'lic_transp', 'monitoring', 'oc', 'gielda'],
+    trip: { paliwo: 1280, przeglad: 1, punkty: 3200 },
   },
 };
 const SVC_IDS = Object.keys(SERVICES);
@@ -208,7 +244,7 @@ function defaultState() {
   return {
     meta: { round: 1, startCapital: GAME.KAPITAL_START },
     quality: { resourceDefault: 2, equipmentDefault: 2 },
-    rbhOverride: { cargo800: 16, adr1600: 32, intl2400: 48 },
+    rbhOverride: { cargo800: 16, fresh600: 12, adr1600: 32, intl2400: 48, adr_intl3200: 64 },
     services,
     resourceQuality: {},      // rid -> 1..3 (override)
     supplierChoice: {},       // rid -> supplier (manual override)
@@ -681,16 +717,43 @@ function detectColByKeywords(rows, keywords) {
 /* ============================================================================
    KOMPONENTY UI (drobne, współdzielone)
    ========================================================================== */
-function Panel({ title, hint, right, children, id }) {
+const ICON_PATHS = {
+  dashboard: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
+  calc: ['M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z', 'M9 7h6', 'M9 11h.01', 'M12 11h.01', 'M15 11h.01', 'M9 15h.01', 'M12 15h.01', 'M15 15v3'],
+  users: ['M16 7a4 4 0 11-8 0 4 4 0 018 0z', 'M4 21v-1a6 6 0 0112 0v1'],
+  cube: ['M21 7.5l-9-5-9 5 9 5 9-5z', 'M3 7.5v9l9 5 9-5v-9', 'M12 12.5v9'],
+  box: ['M3 7h18v4H3z', 'M5 11v9h14v-9', 'M10 15h4'],
+  alert: ['M10.3 3.9 1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L14.4 3.9a2 2 0 00-3.4 0z', 'M12 9v4', 'M12 17h.01'],
+  wallet: ['M3 7a2 2 0 012-2h12a2 2 0 012 2v1', 'M3 7v10a2 2 0 002 2h14a2 2 0 002-2v-6a2 2 0 00-2-2H6', 'M16 13h.01'],
+  clock: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M12 7v5l3 2'],
+  truck: ['M3 6h11v9H3z', 'M14 9h4l3 3v3h-7z', 'M7.5 19a2 2 0 100-4 2 2 0 000 4z', 'M17.5 19a2 2 0 100-4 2 2 0 000 4z'],
+  upload: ['M12 16V4', 'M7 9l5-5 5 5', 'M5 20h14'],
+  spark: ['M12 3v4', 'M12 17v4', 'M3 12h4', 'M17 12h4', 'M6 6l2.5 2.5', 'M15.5 15.5 18 18', 'M18 6l-2.5 2.5', 'M8.5 15.5 6 18'],
+  menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
+  x: ['M6 6l12 12', 'M18 6 6 18'],
+};
+function Icon({ name, className = 'w-5 h-5' }) {
+  const d = ICON_PATHS[name] || [];
   return (
-    <section id={id} className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 sm:p-5 mb-5 shadow-lg shadow-black/20">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {d.map((p, i) => <path key={i} d={p} />)}
+    </svg>
+  );
+}
+
+function Panel({ title, hint, right, children, id, icon }) {
+  return (
+    <section id={id} className="bg-ink-850/80 border border-white/5 ring-1 ring-white/5 rounded-2xl p-4 sm:p-5 mb-5 shadow-card animate-fade">
       {(title || right) && (
         <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>
-            {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
+          <div className="flex items-start gap-3 min-w-0">
+            {icon && <span className="shrink-0 grid place-items-center w-8 h-8 rounded-lg bg-brand-500/15 text-brand-300 mt-0.5"><Icon name={icon} className="w-4 h-4" /></span>}
+            <div className="min-w-0">
+              <h2 className="text-[15px] font-semibold font-display tracking-tight text-slate-50">{title}</h2>
+              {hint && <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-3xl">{hint}</p>}
+            </div>
           </div>
-          {right}
+          {right && <div className="shrink-0">{right}</div>}
         </div>
       )}
       {children}
@@ -753,13 +816,19 @@ function Badge({ tone = 'slate', children }) {
   return <span className={'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ' + tones[tone]}>{children}</span>;
 }
 
-function Stat({ label, value, sub, tone = 'slate' }) {
-  const ring = { slate: 'border-slate-800', sky: 'border-sky-500/30', green: 'border-emerald-500/30', amber: 'border-amber-500/30', red: 'border-red-500/30' }[tone];
-  const col = { slate: 'text-slate-100', sky: 'text-sky-300', green: 'text-emerald-300', amber: 'text-amber-300', red: 'text-red-300' }[tone];
+function Stat({ label, value, sub, tone = 'slate', icon }) {
+  const accent = {
+    slate: 'before:bg-slate-500/60', sky: 'before:bg-sky-500', green: 'before:bg-emerald-500', amber: 'before:bg-amber-500', red: 'before:bg-rose-500',
+  }[tone];
+  const col = { slate: 'text-slate-50', sky: 'text-sky-300', green: 'text-emerald-300', amber: 'text-amber-300', red: 'text-rose-300' }[tone];
+  const iconBg = { slate: 'bg-slate-700/40 text-slate-300', sky: 'bg-sky-500/15 text-sky-300', green: 'bg-emerald-500/15 text-emerald-300', amber: 'bg-amber-500/15 text-amber-300', red: 'bg-rose-500/15 text-rose-300' }[tone];
   return (
-    <div className={'bg-slate-900/70 border rounded-xl p-3.5 ' + ring}>
-      <div className="text-[11px] uppercase tracking-wide text-slate-400">{label}</div>
-      <div className={'text-xl font-semibold mt-1 tnum ' + col}>{value}</div>
+    <div className={"relative overflow-hidden bg-ink-800/70 border border-white/5 rounded-xl p-3.5 pl-4 shadow-card before:content-[''] before:absolute before:left-0 before:top-0 before:h-full before:w-1 " + accent}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-[11px] uppercase tracking-wide text-slate-400">{label}</div>
+        {icon && <span className={'grid place-items-center w-7 h-7 rounded-lg ' + iconBg}><Icon name={icon} className="w-4 h-4" /></span>}
+      </div>
+      <div className={'text-2xl font-semibold font-display mt-1 tnum ' + col}>{value}</div>
       {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
     </div>
   );
@@ -813,20 +882,20 @@ function TabPulpit({ state, D, goto }) {
 
   return (
     <div>
-      <Panel title={`Runda ${state.meta.round} / ${GAME.RUND}`} hint="Kluczowe wskaźniki bieżącej rundy. Wszystkie liczby wynikają z danych w pozostałych zakładkach.">
+      <Panel title={`Pulpit — runda ${state.meta.round} / ${GAME.RUND}`} icon="dashboard" hint="Kluczowe wskaźniki bieżącej rundy. Wszystkie liczby wynikają z danych w pozostałych zakładkach.">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          <Stat label="Saldo po rundzie" value={pln(finance.saldoPo)} sub={`przed rundą: ${pln(finance.saldoPrzed)}`} tone={saldoTone} />
-          <Stat label="Wynik rundy" value={pln(finance.wynik)} sub={finance.wynik >= 0 ? 'zysk' : 'strata'} tone={finance.wynik >= 0 ? 'green' : 'red'} />
-          <Stat label="Przychody (prognoza)" value={pln(finance.przychody)} sub={`${active.length} aktywnych usług`} tone="sky" />
-          <Stat label="Koszty łącznie" value={pln(finance.koszty)} />
-          <Stat label="Etaty (suma)" value={n1(totalWorkers)} sub="kierowcy wszystkich typów" />
-          <Stat label="Koszt zasobów" value={pln(resources.total)} sub={`oszczędność vs najdroższy: ${pln(savings)}`} />
-          <Stat label="Wynagrodzenia (z ZUS)" value={pln(wages.total)} />
-          <Stat label="Wartość floty (CAPEX)" value={pln(equipment.total)} sub={`jakość ${stars(equipment.quality)}`} />
+          <Stat label="Saldo po rundzie" value={pln(finance.saldoPo)} sub={`przed rundą: ${pln(finance.saldoPrzed)}`} tone={saldoTone} icon="wallet" />
+          <Stat label="Wynik rundy" value={pln(finance.wynik)} sub={finance.wynik >= 0 ? 'zysk' : 'strata'} tone={finance.wynik >= 0 ? 'green' : 'red'} icon="spark" />
+          <Stat label="Przychody (prognoza)" value={pln(finance.przychody)} sub={`${active.length} aktywnych usług`} tone="sky" icon="truck" />
+          <Stat label="Koszty łącznie" value={pln(finance.koszty)} icon="box" />
+          <Stat label="Etaty (suma)" value={n1(totalWorkers)} sub="kierowcy wszystkich typów" icon="users" />
+          <Stat label="Koszt zasobów" value={pln(resources.total)} sub={`oszczędność vs najdroższy: ${pln(savings)}`} icon="cube" />
+          <Stat label="Wynagrodzenia (z ZUS)" value={pln(wages.total)} icon="users" />
+          <Stat label="Wartość floty (CAPEX)" value={pln(equipment.total)} sub={`jakość ${stars(equipment.quality)}`} icon="truck" />
         </div>
         {finance.saldoPo < 0 && (
-          <div className="mt-4 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-sm text-red-200">
-            <span>⚠️</span>
+          <div className="mt-4 flex items-start gap-2.5 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3.5 text-sm text-rose-200">
+            <Icon name="alert" className="w-5 h-5 shrink-0 mt-0.5" />
             <span>Saldo schodzi poniżej zera ({pln(finance.saldoPo)}). Ryzyko uruchomienia <b>droższego kredytu odnawialnego</b>. Ogranicz zakupy, zwróć nadmiar zasobów lub zwiększ przychody.</span>
           </div>
         )}
@@ -2052,23 +2121,80 @@ function IOModal({ state, setState, onClose }) {
 /* ============================================================================
    APP
    ========================================================================== */
-const TABS = [
-  ['pulpit', 'Pulpit'],
-  ['przelicznik', 'Przelicznik zasobów'],
-  ['oferta', 'Oferta i zatrudnienie'],
-  ['zasoby', 'Zasoby i zakupy'],
-  ['magazyn', 'Magazyn'],
-  ['finanse', 'Finanse'],
-  ['utrata', 'Utracona sprzedaż'],
-  ['dostawcy', 'Dostawcy (cennik)'],
-  ['import', 'Import / Pliki'],
-  ['historia', 'Historia rund'],
+const NAV = [
+  { group: 'Planowanie', items: [
+    ['pulpit', 'Pulpit', 'dashboard'],
+    ['przelicznik', 'Przelicznik zasobów', 'calc'],
+    ['oferta', 'Oferta i zatrudnienie', 'users'],
+  ] },
+  { group: 'Operacje', items: [
+    ['zasoby', 'Zasoby i zakupy', 'cube'],
+    ['magazyn', 'Magazyn', 'box'],
+    ['utrata', 'Utracona sprzedaż', 'alert'],
+  ] },
+  { group: 'Finanse', items: [
+    ['finanse', 'Finanse', 'wallet'],
+    ['historia', 'Historia rund', 'clock'],
+  ] },
+  { group: 'Dane', items: [
+    ['dostawcy', 'Dostawcy', 'truck'],
+    ['import', 'Import / Pliki', 'upload'],
+  ] },
 ];
+const TAB_TITLE = {};
+const TAB_SUB = {
+  pulpit: 'Przegląd kondycji firmy w bieżącej rundzie',
+  przelicznik: 'Liczba przejazdów → zapotrzebowanie na zasoby',
+  oferta: 'Popyt, roboczogodziny i rekomendacja zatrudnienia',
+  zasoby: 'Kalkulator zasobów i optymalizator zakupów',
+  magazyn: 'Stany magazynowe oraz decyzja: magazyn vs zwrot',
+  finanse: 'Bilans rundy i saldo narastająco',
+  utrata: 'Diagnoza wąskich gardeł sprzedaży',
+  dostawcy: 'Cennik dostawców i wybór najtańszego',
+  import: 'Wczytywanie danych z plików XLSX / CSV',
+  historia: 'Zatwierdzanie rund i historia wyników',
+};
+NAV.forEach((g) => g.items.forEach(([id, label]) => { TAB_TITLE[id] = label; }));
+
+function Sidebar({ tab, setTab, open, setOpen }) {
+  return (
+    <aside className={'fixed z-40 inset-y-0 left-0 w-64 bg-ink-900/95 backdrop-blur border-r border-white/5 flex flex-col transition-transform duration-200 lg:translate-x-0 ' + (open ? 'translate-x-0' : '-translate-x-full')}>
+      <div className="h-16 flex items-center gap-3 px-5 border-b border-white/5">
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-emerald-500 grid place-items-center font-bold font-display text-white shadow-lg shadow-brand-500/30">R</div>
+        <div className="leading-tight">
+          <div className="text-sm font-semibold font-display tracking-tight">REVAS</div>
+          <div className="text-[10px] text-slate-400 uppercase tracking-wider">Centrum dowodzenia</div>
+        </div>
+        <button className="ml-auto lg:hidden text-slate-400 hover:text-white" onClick={() => setOpen(false)} aria-label="Zamknij menu"><Icon name="x" /></button>
+      </div>
+      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-5">
+        {NAV.map((g) => (
+          <div key={g.group}>
+            <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{g.group}</div>
+            <div className="space-y-0.5">
+              {g.items.map(([id, label, icon]) => (
+                <button key={id} onClick={() => { setTab(id); setOpen(false); }}
+                  className={'nav-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm ' + (tab === id ? 'bg-brand-500/15 text-brand-200 font-medium ring-1 ring-brand-500/25' : 'text-slate-400 hover:text-slate-100 hover:bg-white/5')}>
+                  <Icon name={icon} className="w-[18px] h-[18px] shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+      <div className="px-4 py-3 border-t border-white/5 text-[10px] text-slate-500 leading-relaxed">
+        Symulacja TSL · 12 rund<br />Kapitał startowy {pln(GAME.KAPITAL_START)}
+      </div>
+    </aside>
+  );
+}
 
 function App() {
   const [state, setState] = useState(loadState);
   const [tab, setTab] = useState('pulpit');
   const [io, setIo] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [files, setFiles] = useState([]); // wczytane pliki (sesyjne, nie zapisywane)
 
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }, [state]);
@@ -2089,59 +2215,50 @@ function App() {
   }, [state]);
 
   const tabProps = { state, update, setState, D, goto: setTab, files, setFiles };
+  const pill = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors';
 
   return (
     <div className="min-h-screen">
-      {/* HEADER */}
-      <header className="sticky top-0 z-40 bg-slate-900/90 backdrop-blur border-b border-slate-800">
-        <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-500 to-emerald-500 grid place-items-center font-bold text-slate-900">R</div>
-            <div>
-              <h1 className="text-base font-semibold leading-tight">REVAS · Centrum dowodzenia</h1>
-              <p className="text-[11px] text-slate-400">Symulacja biznesowa — branża TSL / transport</p>
-            </div>
+      <Sidebar tab={tab} setTab={setTab} open={navOpen} setOpen={setNavOpen} />
+      {navOpen && <div className="fixed inset-0 bg-black/60 z-30 lg:hidden" onClick={() => setNavOpen(false)} />}
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-20 h-16 bg-ink-900/80 backdrop-blur border-b border-white/5 flex items-center gap-3 px-4 sm:px-6">
+          <button className="lg:hidden text-slate-300 hover:text-white" onClick={() => setNavOpen(true)} aria-label="Menu"><Icon name="menu" /></button>
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold font-display tracking-tight truncate text-slate-50">{TAB_TITLE[tab]}</h1>
+            <p className="text-[11px] text-slate-500 truncate">{TAB_SUB[tab]}</p>
           </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="text-right">
-              <div className="text-[11px] text-slate-400 uppercase">Saldo · Runda {state.meta.round}/{GAME.RUND}</div>
-              <div className={'text-lg font-semibold tnum ' + (D.finance.saldoPo < 0 ? 'text-red-400' : 'text-emerald-400')}>{pln(D.finance.saldoPo)}</div>
+          <div className="ml-auto flex items-center gap-3 sm:gap-4">
+            <div className="hidden sm:flex flex-col items-end leading-tight">
+              <span className="text-[10px] uppercase tracking-wider text-slate-400">Saldo · runda {state.meta.round}/{GAME.RUND}</span>
+              <span className={'text-base font-semibold font-display tnum ' + (D.finance.saldoPo < 0 ? 'text-rose-400' : 'text-emerald-400')}>{pln(D.finance.saldoPo)}</span>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setIo(true)} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">JSON</button>
+              <button onClick={() => setIo(true)} className={pill + ' bg-white/5 hover:bg-white/10 text-slate-200 border-white/10'}>JSON</button>
               <button onClick={() => { if (confirm('Zresetować wszystkie dane do stanu początkowego?')) setState(defaultState()); }}
-                className="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs">Reset</button>
+                className={pill + ' bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/30'}>Reset</button>
             </div>
           </div>
-        </div>
-        {/* TABS */}
-        <nav className="max-w-[1500px] mx-auto px-2 sm:px-4 flex gap-1 overflow-x-auto">
-          {TABS.map(([id, label]) => (
-            <button key={id} onClick={() => setTab(id)}
-              className={'px-3.5 py-2.5 text-sm whitespace-nowrap border-b-2 transition-colors ' +
-                (tab === id ? 'border-sky-500 text-sky-300 font-medium' : 'border-transparent text-slate-400 hover:text-slate-200')}>
-              {label}
-            </button>
-          ))}
-        </nav>
-      </header>
+        </header>
 
-      <main className="max-w-[1500px] mx-auto px-4 sm:px-6 py-6">
-        {tab === 'pulpit' && <TabPulpit {...tabProps} />}
-        {tab === 'przelicznik' && <TabPrzelicznik {...tabProps} />}
-        {tab === 'oferta' && <TabOferta {...tabProps} />}
-        {tab === 'zasoby' && <TabZasoby {...tabProps} />}
-        {tab === 'magazyn' && <TabMagazyn {...tabProps} />}
-        {tab === 'finanse' && <TabFinanse {...tabProps} />}
-        {tab === 'utrata' && <TabUtrata {...tabProps} />}
-        {tab === 'dostawcy' && <TabDostawcy {...tabProps} />}
-        {tab === 'import' && <TabImport {...tabProps} />}
-        {tab === 'historia' && <TabHistoria {...tabProps} />}
+        <main className="px-4 sm:px-6 py-6 max-w-[1400px] mx-auto">
+          {tab === 'pulpit' && <TabPulpit {...tabProps} />}
+          {tab === 'przelicznik' && <TabPrzelicznik {...tabProps} />}
+          {tab === 'oferta' && <TabOferta {...tabProps} />}
+          {tab === 'zasoby' && <TabZasoby {...tabProps} />}
+          {tab === 'magazyn' && <TabMagazyn {...tabProps} />}
+          {tab === 'finanse' && <TabFinanse {...tabProps} />}
+          {tab === 'utrata' && <TabUtrata {...tabProps} />}
+          {tab === 'dostawcy' && <TabDostawcy {...tabProps} />}
+          {tab === 'import' && <TabImport {...tabProps} />}
+          {tab === 'historia' && <TabHistoria {...tabProps} />}
 
-        <footer className="text-center text-xs text-slate-600 py-6 mt-4 border-t border-slate-800">
-          Narzędzie edukacyjne do gry REVAS. Dane przechowywane lokalnie w przeglądarce (localStorage). Kapitał startowy {pln(GAME.KAPITAL_START)} · 12 rund.
-        </footer>
-      </main>
+          <footer className="text-center text-xs text-slate-600 py-6 mt-4 border-t border-white/5">
+            REVAS · narzędzie edukacyjne do gry symulacyjnej (branża TSL). Dane przechowywane lokalnie w przeglądarce. Kapitał startowy {pln(GAME.KAPITAL_START)} · 12 rund.
+          </footer>
+        </main>
+      </div>
 
       {io && <IOModal state={state} setState={setState} onClose={() => setIo(false)} />}
     </div>

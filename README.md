@@ -8,9 +8,13 @@ gra trwa 12 rund, kapitał startowy 40 000 zł).
 ## Uruchomienie
 
 Otwórz plik **`index.html`** w przeglądarce. To kompletna aplikacja w jednym pliku —
-bez instalacji i bez backendu. React, ReactDOM i Tailwind ładowane są z CDN, więc przy
-pierwszym otwarciu potrzebny jest dostęp do internetu. Dane zapisują się lokalnie
-w przeglądarce (`localStorage`); dostępny jest też eksport/import stanu w formacie JSON.
+bez instalacji i bez backendu. React, ReactDOM, Tailwind i fonty (Inter/Sora) ładowane są
+z CDN, więc przy pierwszym otwarciu potrzebny jest dostęp do internetu. Dane zapisują się
+lokalnie w przeglądarce (`localStorage`); dostępny jest też eksport/import stanu w formacie JSON.
+
+Interfejs ma postać profesjonalnego pulpitu: **boczne menu** z pogrupowanymi modułami
+(Planowanie / Operacje / Finanse / Dane), górny pasek ze stanem salda i bieżącą rundą,
+ciemny motyw, responsywność (na telefonie menu chowa się do szuflady).
 
 ## Moduły
 
@@ -50,13 +54,15 @@ Wynik rundy                   = przychody − koszty
 
 ## Dane (z plików gry)
 
-Wbudowane na stałe są **rzeczywiste dane z plików „Wymagania dotyczące usługi"** — 5 usług:
+Wbudowane na stałe są **rzeczywiste dane z plików „Wymagania dotyczące usługi"** — 7 usług:
 
 1. Przewóz osób – krajowy (600 km)
 2. Przewóz osób – krajowy (1200 km)
 3. Przewóz całopojazdowy – krajowy 24t (800 km)
-4. Przewóz całopojazdowy ADR – krajowy 24t (1600 km)
-5. Przewóz całopojazdowy – międzynarodowy 24t (2400 km)
+4. Przewóz całopojazdowy Fresh – krajowy 22t (600 km, chłodnia)
+5. Przewóz całopojazdowy ADR – krajowy 24t (1600 km)
+6. Przewóz całopojazdowy – międzynarodowy 24t (2400 km)
+7. Przewóz całopojazdowy ADR – międzynarodowy 24t (3200 km)
 
 Dla każdej: sprzęt, typ kierowcy (ze średnimi wynagrodzeniami wg jakości), zasoby firmowe
 i per-przejazd oraz ceny (średnie rynkowe wg jakości). Punkty poboru opłat = dystans w km,
