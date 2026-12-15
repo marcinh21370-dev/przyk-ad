@@ -46,7 +46,7 @@ async function createExample() {
     await db.items.bulkAdd(items);
     await db.locations.bulkAdd(locations);
   });
-  await info('Przykładowy spis gotowy', 'Kartoteka (5 pozycji), aliasy, 4 lokalizacje, 2 wagi i typ rolki są już wczytane. Teraz: Nowa sesja → liczenie według kroków 4–15.');
+  await info('Przykładowy spis gotowy', 'Kartoteka (5 pozycji), aliasy, 4 lokalizacje, 2 wagi i typ rolki są już wczytane. Teraz: Nowa sesja → liczenie według kroków 4–16.');
   go(`#/inv/${id}`);
 }
 
@@ -118,41 +118,46 @@ export function Example() {
         <li>Masa całości <i>12</i> → wynik „1000 ± 13 szt. (szacunek; U orientacyjna)” → <b>Zapisz</b>.</li>
         <li>Na kolejnej półce aplikacja podsunie tę próbkę: ważysz tylko całość.</li>
       </Step>
-      <Step n={10} title="Liczenie ze zdjęcia" does="Zdjęcie tacy z podkładkami: znaczniki stawiasz palcem, „Podpowiedz” proponuje je automatycznie, a zlepione obiekty oznacza na żółto. Ilość to zatwierdzona liczba znaczników; miniatura zostaje jako dowód." needs="aparat, kontrastowe tło, części nie leżą na sobie.">
+      <Step n={10} title="Karton w połowie pełny — wzorzec kartonu" does="Wzorzec to zdjęcie etykiety kartonu i jej dane: sztuk w pełnym kartonie, masa 1 sztuki, tara. Po zeskanowaniu kodu kartonu widać etykietę, a „Waga z wzorca” liczy sztuki bez wysypywania: (masa kartonu − tara) ÷ masa 1 szt. Tarę można zmienić przy ważeniu." needs="wzorzec (Ekran główny → Wzorce kartonów → Dodaj: zdjęcie etykiety, kod odczyta się sam); waga w ustawieniach spisu.">
+        <li>Wzorce kartonów → <b>Dodaj wzorzec</b> → zdjęcie etykiety → sztuk <i>200</i>, masa 1 szt. <i>24,36</i> g, tara <i>247,6</i> g → <b>Zapisz</b>.</li>
+        <li>Przy liczeniu zeskanuj kod kartonu → karta z etykietą → <b>Pełny karton: 200</b> albo <b>Waga z wzorca</b>.</li>
+        <li>Wpisz masę kartonu, np. <i>2683,6</i> g → „= 100 szt.” → <b>Zapisz</b>.</li>
+      </Step>
+      <Step n={11} title="Liczenie ze zdjęcia" does="Zdjęcie tacy z podkładkami: znaczniki stawiasz palcem, „Podpowiedz” proponuje je automatycznie, a zlepione obiekty oznacza na żółto. Ilość to zatwierdzona liczba znaczników; miniatura zostaje jako dowód." needs="aparat, kontrastowe tło, części nie leżą na sobie.">
         <li>Zeskanuj EAN-8 <b>96385074</b> (PDK-M8) → <b>Zdjęcie</b> → zrób zdjęcie → <b>Podpowiedz</b>.</li>
         <li>Dotknij pominiętej podkładki (dodaj), dotknij błędnego znacznika (usuń) → <b>Zatwierdź N</b>.</li>
       </Step>
-      <Step n={11} title="Rolka SMD" does="Etykieta producenta (kod 2D albo kolejne kody 1D: 1P, Q, 1T). Gdy fabryczna plomba jest cała, liczy się ilość z etykiety. Bez plomby: licznik RTG, średnica nawoju, waga albo ręcznie." needs="do średnicy typ rolki i punkt kalibracji (rolka z plombą zmierzona suwmiarką); do RTG licznik. Rolek w worku MBB nie otwieraj.">
+      <Step n={12} title="Rolka SMD" does="Etykieta producenta (kod 2D albo kolejne kody 1D: 1P, Q, 1T). Gdy fabryczna plomba jest cała, liczy się ilość z etykiety. Bez plomby: średnica nawoju, waga albo ręcznie." needs="do średnicy typ rolki i punkt kalibracji (rolka z plombą zmierzona suwmiarką). Rolek w worku MBB nie otwieraj.">
         <li>Zeskanuj etykietę MH10 z „Kodów testowych” → <b>Tak</b> → przy D wpisz <i>170</i>, typ 7″ → <b>Zapisz</b> (punkt kalibracji).</li>
         <li>Druga rolka: <b>Nie</b> → <b>Średnica</b> → D <i>120</i> → „2134 ± 111 szt. (szacunek…)” → <b>Zapisz</b>.</li>
       </Step>
-      <Step n={12} title="Środek trwały" does="Numer inwentarzowy to unikalne ID: liczy się raz, zawsze 1 szt., z opcjonalnym stanem." needs="prefiks numerów inwentarzowych (INV-) albo rodzaj „unikalna” w kartotece.">
+      <Step n={13} title="Środek trwały" does="Numer inwentarzowy to unikalne ID: liczy się raz, zawsze 1 szt., z opcjonalnym stanem." needs="prefiks numerów inwentarzowych (INV-) albo rodzaj „unikalna” w kartotece.">
         <li>Zeskanuj <b>L-B02-01</b>, potem <b>INV-000123</b> → „Uszkodzony” → <b>Zapisz</b>.</li>
         <li>Drugi skan tego numeru → ostrzeżenie „Już policzone”, ilość się nie zmienia.</li>
       </Step>
-      <Step n={13} title="Zakończenie półki" does="„Zakończ lokalizację” zamyka policzoną półkę, a „Pusta” zapisuje wynik 0. Postęp w nagłówku: „X z Y lokalizacji”." needs="przy „Zakończ” co najmniej jeden wpis; przy „Pusta” — żadnego.">
+      <Step n={14} title="Zakończenie półki" does="„Zakończ lokalizację” zamyka policzoną półkę, a „Pusta” zapisuje wynik 0. Postęp w nagłówku: „X z Y lokalizacji”." needs="przy „Zakończ” co najmniej jeden wpis; przy „Pusta” — żadnego.">
         <li>Na L-A01-01 → <b>Zakończ lokalizację</b>. Zeskanuj <b>L-A01-03</b> → <b>Pusta</b>.</li>
       </Step>
-      <Step n={14} title="Pomyłki" does="Nic nie jest kasowane: poprawka to nowy wpis z powodem, widoczny w historii." needs="nic.">
+      <Step n={15} title="Pomyłki" does="Nic nie jest kasowane: poprawka to nowy wpis z powodem, widoczny w historii." needs="nic.">
         <li><b>Cofnij ostatni</b> — cofa ostatni wpis.</li>
         <li><b>Menu → Wszystkie wpisy</b> → wpis → <b>Korekta</b> (nowa ilość i powód) albo <b>Cofnij wpis</b>.</li>
         <li><b>Przelicz od nowa</b> — nowe liczenie półki zastępuje wszystkie jej wcześniejsze wpisy.</li>
       </Step>
-      <Step n={15} title="Statusy w kamerze i tryb seryjny" does="Kamera zaznacza przy unikalnych ID: zielony — policzony w tej sesji, czerwony — konflikt, szary — niepoliczony. Tryb seryjny zbiera nowe ID z kadru i zapisuje całą listę jednym dotknięciem." needs="etykiety z przodu (kartony, szafy narzędziowe), wzorzec ID, np. INV-.">
+      <Step n={16} title="Statusy w kamerze i tryb seryjny" does="Kamera zaznacza przy unikalnych ID: zielony — policzony w tej sesji, czerwony — konflikt, szary — niepoliczony. Tryb seryjny zbiera nowe ID z kadru i zapisuje całą listę jednym dotknięciem." needs="etykiety z przodu (kartony, szafy narzędziowe), wzorzec ID, np. INV-.">
         <li><b>Menu → Statusy w kamerze</b> → zaznacz <b>Tryb seryjny</b> → <b>Zatwierdź N</b>.</li>
       </Step>
 
       <h2>Zakończenie i kontrola</h2>
-      <Step n={16} title="Kopia, podsumowanie, eksport, druk" does="JSON to pełna kopia z sumą kontrolną, XLSX jest dla ludzi, CSV dla systemów. Arkusz do druku to protokół z podpisami. Po zamknięciu sesja jest tylko do odczytu." needs="sposób wysłania pliku (mail, Drive, komunikator).">
+      <Step n={17} title="Kopia, podsumowanie, eksport, druk" does="JSON to pełna kopia z sumą kontrolną, XLSX jest dla ludzi, CSV dla systemów. Arkusz do druku to protokół z podpisami. Po zamknięciu sesja jest tylko do odczytu." needs="sposób wysłania pliku (mail, Drive, komunikator).">
         <li>Pasek „Zrób kopię” (co 30 min / 200 wpisów) → <b>Eksportuj JSON</b>.</li>
         <li><b>Menu → Podsumowanie</b> → <b>XLSX</b> / <b>JSON</b> → <b>Arkusz do druku</b> → <b>Zamknij sesję</b>.</li>
       </Step>
-      <Step n={17} title="Raport różnic i runda 2" does="Koordynator scala sesje i dostaje listę półek do ponownego liczenia. Runda 2 liczy je na ślepo (inna osoba), a raport porównuje obie rundy: zgodne / różnica / nieokreślona." needs="pliki JSON od liczących; druga osoba do kontroli.">
+      <Step n={18} title="Raport różnic i runda 2" does="Koordynator scala sesje i dostaje listę półek do ponownego liczenia. Runda 2 liczy je na ślepo (inna osoba), a raport porównuje obie rundy: zgodne / różnica / nieokreślona." needs="pliki JSON od liczących; druga osoba do kontroli.">
         <li>Na spisie: <b>Importuj sesje (JSON)</b> → <b>X-ray → Raport różnic</b> → <b>Eksportuj pakiet rundy 2</b>.</li>
         <li>Kontrolujący: <b>Dołącz</b> pakietem → sesja <b>runda 2</b> → <b>Lista do przeliczenia</b> → liczenie → eksport JSON.</li>
         <li>Koordynator importuje plik → raport różnic. Decyzje podejmuje komisja.</li>
       </Step>
-      <Step n={18} title="Gdy skaner nie działa" does="Diagnostyka pokazuje surowy odczyt (⟨GS⟩, ⟨RS⟩), odstępy między znakami i wynik rozpoznania." needs="skaner w trybie klawiatury z sufiksem Enter; najlepiej z prefiksem (np. ~) ustawionym też w aplikacji.">
+      <Step n={19} title="Gdy skaner nie działa" does="Diagnostyka pokazuje surowy odczyt (⟨GS⟩, ⟨RS⟩), odstępy między znakami i wynik rozpoznania." needs="skaner w trybie klawiatury z sufiksem Enter; najlepiej z prefiksem (np. ~) ustawionym też w aplikacji.">
         <li>Ekran główny → <b>Diagnostyka skanera</b> → zeskanuj kod → przeczytaj podpowiedź (np. „ustaw próg 70 ms”).</li>
       </Step>
     </Screen>

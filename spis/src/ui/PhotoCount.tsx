@@ -33,7 +33,7 @@ function drawMarks(ctx: CanvasRenderingContext2D, marks: Mark[], w: number, h: n
 }
 
 /** Thumbnail with the approved markers, JPEG, at most 200 KB (XR-4 evidence). */
-async function thumbnail(img: ImageBitmap, marks: Mark[]) {
+export async function thumbnail(img: ImageBitmap, marks: Mark[] = []) {
   for (const side of [1024, 768, 512, 384]) {
     const k = Math.min(1, side / Math.max(img.width, img.height));
     const c = document.createElement('canvas');

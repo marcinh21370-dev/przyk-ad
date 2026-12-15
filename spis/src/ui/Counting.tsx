@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type { Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
+import type { CartonPattern, Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
+import { lookupKey } from '../core/gtin';
 import { closedLocations, commit, db, findCounted, inForce, locationRecords, lookup, nowIso, sessionRange, uuid } from '../db';
 import { classify, labelFromDi, labelOf, type Label, type Scan } from '../core/scan';
-import { lookupKey } from '../core/gtin';
-import { resolveHits } from '../core/resolve';
 import { itemInfo as loadItem, labelQtyBase, resolveItem, uniqueIdOf, type ItemInfo } from '../data/items';
-import { add, checkQty, fmt, isCountable, isExpression, parseDecimal, pl, q, toDecimal, unitLabel, type Q } from '../core/qty';
+import { add, checkQty, div, fmt, isCountable, isExpression, parseDecimal, pl, q, sub, toDecimal, unitLabel, type Q } from '../core/qty';
 import { effective, estimateText, qtyText } from '../core/entries';
 import { cvFromSamples, massU, toKg, weighCount, type WeighResult } from '../core/weigh';
 import { reelCount, reelPattern } from '../core/reel';
@@ -17,7 +16,7 @@ import { Camera } from './Camera';
 import { ScannerCheck } from './ScannerCheck';
 import { PhotoCount, type PhotoResult } from './PhotoCount';
 
-type Step = 'wait' | 'resolve' | 'asset' | 'seal' | 'label' | 'method' | 'qty' | 'counter' | 'add' | 'xray' | 'machine' | 'weight' | 'diameter' | 'photo';
+type Step = 'wait' | 'resolve' | 'asset' | 'seal' | 'label' | 'method' | 'qty' | 'counter' | 'add' | 'machine' | 'weight' | 'pweight' | 'diameter' | 'photo';
 /** qty, u, D, pal/kpp/spk/luz (KAL-2), ns, m1…mk, mnet (KAL-3). */
 type Field = string;
 
@@ -37,6 +36,8 @@ interface Pending {
   w?: WeighState;
   /** KAL-4 calibration points usable by this session (LCZ-3). */
   reelPts?: ProfileRecord[];
+  /** Carton pattern for the scanned code (label photo, pieces per carton, piece mass, tara); `pwScale` for its weighing. */
+  pattern?: CartonPattern; pwScale?: string;
 }
 
 const isDirty = (p: Pending | null) =>
@@ -71,9 +72,8 @@ export async function findLocation(inv: Inventory, text: string): Promise<Loc | 
   return null;
 }
 
-/** `view`: rtg = XR-3 (every item straight to the X-ray counter), photo = XR-4 (every item to a photo count). */
+/** `view`: photo = XR-4 (every item to a photo count). */
 export function Counting({ sessionId, view }: { sessionId: string; view?: string }) {
-  const rtg = view === 'rtg';
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
@@ -162,14 +162,6 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     const a = appRef.current.settings;
     const scan = classify(rs.raw, rs.source, { replacement: a.replacement, separatorsOk: a.sepStatus === 'ok' }, rs.format);
     const p = s.pending;
-    if (p?.step === 'xray' && p.field === 'qty') {
-      const n = await xrayResult(scan, p);
-      if (n === false) return;
-      if (n) {
-        p.vals.qty = n;
-        return say('ok', `Wynik licznika RTG: ${n}`);
-      }
-    }
     if (scan.parsed.kind === 'text' || scan.parsed.kind === 'di') {
       const L = await findLocation(s.inv, scan.data);
       if (L) return onLocation(L);
@@ -187,25 +179,6 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     await start(scan, labelOf(scan.parsed));
   }
 
-  async function xrayResult(scan: Scan, p: Pending): Promise<string | null | false> {
-    const x = scan.parsed;
-    if (x.kind === 'text' && /^\d{1,7}$/.test(x.text)) return String(BigInt(x.text));
-    if (x.kind === 'di' && x.di === 'Q') return x.value.replace(/^0+(?=\d)/, '');
-    if (x.kind === 'mh10' || x.kind === 'gs1') {
-      const l = labelOf(x);
-      if (!l.qty) return null;
-      if (l.codes.length) {
-        const r = resolveHits(await Promise.all(l.codes.map((c) => lookup(st().inv.id, c))));
-        const key = r.kind === 'one' ? r.itemKey : lookupKey(l.codes[0]);
-        if (key !== p.item?.key) {
-          say('error', 'Wydruk licznika dotyczy innej pozycji');
-          return false;
-        }
-      }
-      return l.qty.value;
-    }
-    return null;
-  }
 
   /** SKN-6: separate 1D codes (1P…, Q…, 1T…) build one entry. */
   async function onDiField(scan: Scan, f: { di: string; value: string }) {
@@ -229,6 +202,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
 
   async function start(scan: Scan, label: Label, di?: Record<string, string>) {
     const p: Pending = { scan, raws: [scan.raw], label, di, factor: '1', step: 'wait', vals: {}, field: 'qty', counter: 0, dirty: false };
+    if (label.codes.length) p.pattern = await db.patterns.where('code').equals(lookupKey(label.codes[0])).first();
     st().pending = p;
     await resolveAndDecide(p);
   }
@@ -253,6 +227,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     }
     p.item = res.item;
     p.factor = res.factor;
+    if (p.item.isNew && p.pattern) p.localName = p.pattern.name;
     return decide(p);
   }
 
@@ -283,11 +258,6 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     if (it.kind === 'unique') {
       p.step = 'asset';
       return say('info', 'Środek trwały: stan (opcjonalnie) i Zapisz');
-    }
-    if (rtg) {
-      p.step = 'xray';
-      p.field = 'qty';
-      return say('info', 'Licznik RTG: wpisz wynik albo zeskanuj wydruk licznika');
     }
     if (view === 'photo' && isCountable(it.unit)) {
       p.step = 'photo';
@@ -444,11 +414,38 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     if (!rt) return { error: 'Wybierz typ rolki', uD };
     const pts = (p.reelPts ?? []).filter((r) => r.value.reelTypeId === rt.id).map((r) => ({ id: r.id, N: Number(r.value.N), D: Number(r.value.D), hub: Number(r.value.hub) }));
     const pat = reelPattern(pts, uD);
-    if (!pat) return { error: `Brak punktu kalibracji dla ${p.label.mpn ?? p.item!.key} i typu ${rt.name}. Zmierz D rolki z fabryczną plombą (Tak → D) albo policz licznikiem RTG.`, uD };
+    if (!pat) return { error: `Brak punktu kalibracji dla ${p.label.mpn ?? p.item!.key} i typu ${rt.name}. Zmierz D rolki z fabryczną plombą (Tak → D).`, uD };
     const d = checkQty(p.vals.D ?? '', 'mm', false);
     if (d.error) return { error: `Średnica D: ${d.error}`, pat, uD };
     if (Number(d.value) <= Number(rt.hub)) return { error: `D musi być większa od piasty (${pl(rt.hub)} mm)`, pat, uD };
     return { pat, rt, uD, D: d.value!, ids: pts.map((x) => x.id), r: reelCount(pat, Number(d.value), Number(rt.hub), uD) };
+  }
+
+  /** Tara of the pattern (grams) in the unit of the chosen scale. */
+  const taraIn = (pt: CartonPattern, unit: 'kg' | 'g') => pl(unit === 'kg' ? toDecimal(div(parseDecimal(pt.taraG), q(1000n)))! : pt.taraG);
+
+  /** Part-full carton: (gross − tara) ÷ mass of one piece from the pattern; the tara can be changed by hand. */
+  function patternOf(p: Pending) {
+    const s = st(), pt = p.pattern!, sc = s.inv.config.scales.find((x) => x.id === p.pwScale);
+    if (!sc) return { error: 'Wybierz wagę' };
+    const b = checkQty(p.vals.brutto ?? '', 'kg', false), t = checkQty(p.vals.tara ?? '', 'kg', false);
+    if (b.error) return { error: `Masa kartonu z zawartością: ${b.error}` };
+    if (t.error) return { error: `Tara: ${t.error}` };
+    const net = sub(toKg(b.value!, sc.unit), toKg(t.value!, sc.unit));
+    if (net.n <= 0n) return { error: 'Masa kartonu musi być większa od tary' };
+    const mu = massU(sc);
+    return { sc, b: b.value!, t: t.value!, res: mu.res, r: weighCount({ ns: 1, ms: toKg(pt.unitMassG, 'g'), us: 0, mnet: net, unet: mu.u, cv: null, returned: true }) };
+  }
+
+  function startPatternWeight(p: Pending) {
+    const sc = st().inv.config.scales[0];
+    if (!sc) return say('error', 'Brak wag w ustawieniach spisu (koordynator: Ustawienia spisu → Wagi)');
+    p.step = 'pweight';
+    p.pwScale = sc.id;
+    p.vals = { tara: taraIn(p.pattern!, sc.unit) };
+    p.dirty = true;
+    p.field = 'brutto';
+    say('info', 'Postaw karton na wadze i wpisz masę');
   }
 
   async function startWeight(p: Pending) {
@@ -487,7 +484,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         p.skn7 = k;
         p.step = 'method';
         feedback('warn');
-        return say('warn', 'Kontrola losowa (SKN-7): potwierdź ilość licznikiem RTG albo wagą');
+        return say('warn', 'Kontrola losowa (SKN-7): potwierdź ilość wagą');
       }
     }
     p.step = 'label';
@@ -556,6 +553,18 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         });
         return skn7Compare(p, String(x.r.n));
       }
+      case 'pweight': {
+        const x = patternOf(p);
+        if (x.error || !x.r) return say('error', x.error ?? 'Zważ karton');
+        const pt = p.pattern!;
+        return saveCount(p, {
+          qty: String(x.r.n), method: 'weight', u: x.r.u,
+          inputs: {
+            pattern: { id: pt.id, code: pt.code, name: pt.name, pcs: pt.pcs, unitMassG: pt.unitMassG, taraG: pt.taraG, brutto: x.b, tara: x.t, unit: x.sc!.unit, scaleId: x.sc!.id, taraEdited: x.t !== taraIn(pt, x.sc!.unit).replace(',', '.') || undefined, nRaw: x.r.nRaw },
+            uc: { ind: x.r.ind }, uNote: x.r.note, uRes: x.res || undefined,
+          },
+        });
+      }
       case 'diameter': {
         const x = reelOf(p);
         if (x.error || !x.r) return say('error', x.error ?? 'Zmierz D');
@@ -571,29 +580,20 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       case 'counter':
         if (p.counter <= 0) return say('error', 'Licznik = 0 — policz albo anuluj');
         return saveCount(p, { qty: String(p.counter), method: 'manual', inputs: { counter: true } });
-      case 'qty': case 'xray': case 'machine': {
+      case 'qty': case 'machine': {
         const expr = p.vals.qty ?? '';
         const r = checkQty(expr, unit);
         if (r.error) return say('error', r.error);
         if (r.needsConfirm && !(await confirm('Bardzo duża ilość', `${pl(r.value!)} ${unitLabel(unit)} to więcej niż 1 000 000 — czy to nie zeskanowany kod?`, 'Zapisz mimo to'))) return say('info', 'Nie zapisano');
         const inputs: Record<string, unknown> = isExpression(expr) ? { expr } : {};
         if (p.step === 'qty') return saveCount(p, { qty: r.value!, method: isExpression(expr) ? 'expression' : 'manual', inputs: p.pack ? { ...inputs, pack: clean({ ...p.vals, qty: undefined }) } : inputs });
-        if (p.step === 'machine') {
-          let u: number | null = null;
-          if (!p.uUndet) {
-            const ur = checkQty(p.vals.u ?? '', 'x', false);
-            if (ur.error) return say('error', `Niepewność u: ${ur.error} — albo zaznacz „nieokreślona”`);
-            u = Number(ur.value);
-          }
-          return saveCount(p, { qty: r.value!, method: 'machine_counter', u, inputs });
+        let u: number | null = null;
+        if (!p.uUndet) {
+          const ur = checkQty(p.vals.u ?? '', 'x', false);
+          if (ur.error) return say('error', `Niepewność u: ${ur.error} — albo zaznacz „nieokreślona”`);
+          u = Number(ur.value);
         }
-        // XR-3: X-ray counter; exact unless δ is set (u = N·δ/√3)
-        const delta = s.inv.config.xrayDelta;
-        const u = delta ? (Number(r.value) * Number(delta)) / Math.sqrt(3) : undefined;
-        const pt = pointFrom(p, r.value!);
-        if (pt.error) return say('error', pt.error);
-        await saveCount(p, { qty: r.value!, method: 'xray_counter', u, inputs: { ...inputs, ...(delta && { delta }), ...pt.inputs, skn7: p.skn7 }, profile: pt.profile });
-        return skn7Compare(p, r.value!);
+        return saveCount(p, { qty: r.value!, method: 'machine_counter', u, inputs });
       }
       default:
         return say('error', 'Najpierw odpowiedz na pytanie powyżej');
@@ -732,14 +732,14 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
   async function menu() {
     const a = await ask({ title: 'Menu', buttons: [
       { id: 'entries', label: 'Wszystkie wpisy / korekty' }, { id: 'summary', label: 'Podsumowanie, eksport, zamknięcie sesji' },
-      { id: 'vision', label: 'Statusy w kamerze i tryb seryjny (XR-2)' }, { id: 'rtg', label: 'Licznik RTG (XR-3)' }, { id: 'photo', label: 'Liczenie ze zdjęcia (XR-4)' },
+      { id: 'vision', label: 'Statusy w kamerze i tryb seryjny (XR-2)' }, { id: 'photo', label: 'Liczenie ze zdjęcia (XR-4)' },
       { id: 'check', label: 'Test skanera' }, { id: 'settings', label: 'Ustawienia urządzenia' }, { id: 'home', label: 'Ekran główny' }, { id: 'x', label: 'Zamknij', kind: 'primary' },
     ] });
     const s = st();
     if (a.id === 'entries') go(`#/entries/${s.session.id}`);
     else if (a.id === 'summary') go(`#/summary/${s.session.id}`);
     else if (a.id === 'vision') go(`#/vision/${s.session.id}`);
-    else if (a.id === 'rtg' || a.id === 'photo') go(`#/count/${s.session.id}/${a.id}`);
+    else if (a.id === 'photo') go(`#/count/${s.session.id}/${a.id}`);
     else if (a.id === 'check') await scannerCheck();
     else if (a.id === 'settings') go('#/settings');
     else if (a.id === 'home') go('#/');
@@ -819,8 +819,8 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
   };
   const onKey = (k: string) => p && edit(p.field)(applyKey(p.vals[p.field] ?? '', k));
   const unit = p?.item ? p.localUnit ?? p.item.unit : 'szt';
-  const preview = p && ['qty', 'xray', 'machine'].includes(p.step) && p.vals.qty ? checkQty(p.vals.qty, unit) : null;
-  const canSave = !!p?.item && ['asset', 'label', 'add', 'counter', 'qty', 'xray', 'machine', 'weight', 'diameter'].includes(p.step);
+  const preview = p && ['qty', 'machine'].includes(p.step) && p.vals.qty ? checkQty(p.vals.qty, unit) : null;
+  const canSave = !!p?.item && ['asset', 'label', 'add', 'counter', 'qty', 'machine', 'weight', 'pweight', 'diameter'].includes(p.step);
   const list2 = s.session.round === 2 ? s.inv.round2Locations ?? [] : [];
   const lb = s.session.lastBackup;
   // DAN-6: a copy off the device every 30 min or 200 records
@@ -847,6 +847,24 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
           </select>
         </label>
       </div>
+    );
+  }
+
+  function patternForm() {
+    const pt = p!.pattern!, x = patternOf(p!), unitOf = s!.inv.config.scales.find((w) => w.id === p!.pwScale)?.unit ?? 'kg';
+    return (
+      <>
+        <div className="row2">
+          {field('brutto', `Karton z zawartością [${unitOf}]`, 'brutto')}
+          <label className="field"><span>Waga</span>
+            <select value={p!.pwScale} onChange={(e) => { const w = s!.inv.config.scales.find((v) => v.id === e.target.value)!; p!.pwScale = w.id; p!.vals.tara = taraIn(pt, w.unit); bump(); }}>{scaleOpts}</select>
+          </label>
+        </div>
+        {field('tara', `Tara — pusty karton [${unitOf}] (z wzorca: ${pl(pt.taraG)} g; zmień, jeśli karton jest inny)`, 'tara')}
+        <div className={`preview ${x.error ? 'err' : ''}`} data-testid="pattern-result">{x.error ?? `= ${estimateText(String(x.r!.n), unit, x.r!.u, x.r!.note ? [x.r!.note] : [])}`}</div>
+        <div className="small muted">({'masa kartonu'} − tara) ÷ {pl(pt.unitMassG)} g{!x.error && ` · przed zaokrągleniem ${x.r!.nRaw.replace('.', ',')}`}</div>
+        <Keypad onKey={onKey} />
+      </>
     );
   }
 
@@ -893,7 +911,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         {reelFields(p!, 'Średnica nawoju D [mm]')}
         <div className={`preview ${x.error ? 'err' : ''}`} data-testid="reel-result">{x.error ?? `= ${estimateText(String(x.r!.n), unit, x.r!.u, x.r!.note ? [x.r!.note] : [])}`}</div>
         {x.pat && <div className="small muted">a = {x.pat.a.toFixed(6).replace('.', ',')} szt./mm² z {x.pat.m} punktu(ów) kalibracji · u_D = {pl(String(x.uD))} mm</div>}
-        {x.r?.almostEmpty && <div className="banner warn">prawie pusta: policz licznikiem RTG albo ręcznie</div>}
+        {x.r?.almostEmpty && <div className="banner warn">prawie pusta: policz ręcznie albo wagą</div>}
         <Keypad onKey={onKey} />
       </>
     );
@@ -918,7 +936,6 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         {list2.length > 0 && <button className="link" onClick={() => run(showList2)}>Lista do przeliczenia (runda 2)</button>}
       </section>
       </div>
-      {rtg && <div className="banner">Tryb licznika RTG (XR-3): każda pozycja od razu do wyniku licznika. <button className="link" onClick={() => go(`#/count/${s.session.id}`)}>Zwykłe liczenie</button></div>}
       {view === 'photo' && <div className="banner">Liczenie ze zdjęcia (XR-4): po skanie pozycji zrób zdjęcie i zatwierdź znaczniki. <button className="link" onClick={() => go(`#/count/${s.session.id}`)}>Zwykłe liczenie</button></div>}
       {remind && <div className="banner warn" data-testid="backup">Zrób kopię poza telefonem (ostatnia: {lb ? localTime(lb.ts) : 'brak'}). <button className="link" onClick={() => run(backup)}>Eksportuj JSON</button></div>}
       {!p && <div className="row4">
@@ -948,6 +965,16 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
             </div>
           </div>
 
+          {p.pattern && (
+            <div className="pattern-card" data-testid="pattern">
+              {p.pattern.photo && <img src={p.pattern.photo} alt="Etykieta kartonu" />}
+              <div>
+                <b>{p.pattern.name}</b>
+                <div className="small">Pełny karton: <b>{p.pattern.pcs} szt.</b> · 1 szt.: {pl(p.pattern.unitMassG)} g{p.pattern.runnerMassG ? ` (z wlewkiem ${pl(p.pattern.runnerMassG)} g)` : ''} · tara: {pl(p.pattern.taraG)} g</div>
+                {p.pattern.note && <div className="small muted">{p.pattern.note}</div>}
+              </div>
+            </div>
+          )}
           {p.item && !p.item.inMaster && (p.item.isNew || p.item.unknown) && p.step !== 'add' && (
             <div className="row2">
               <label className="field"><span>{p.item.unknown ? 'Opis (do uwag)' : 'Nazwa (opcjonalnie)'}</span><input value={p.localName ?? ''} onChange={(e) => { p.localName = e.target.value; bump(); }} /></label>
@@ -990,20 +1017,20 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
           )}
           {p.step === 'method' && (
             <div className="choices">
-              {p.skn7 !== undefined && <div className="banner warn" data-testid="skn7">Kontrola losowa (SKN-7): ilość z etykiety ({fmt(labelBase(p))}) potwierdź licznikiem RTG albo wagą.</div>}
+              {p.skn7 !== undefined && <div className="banner warn" data-testid="skn7">Kontrola losowa (SKN-7): ilość z etykiety ({fmt(labelBase(p))}) potwierdź wagą.</div>}
               <div className="row2">
-                <button className="big" onClick={() => { p.step = 'xray'; p.field = 'qty'; bump(); }}>Licznik RTG</button>
                 <button className="big" disabled={p.skn7 !== undefined} onClick={() => run(() => startDiameter(p))}>Średnica</button>
+                <button className="big" disabled={!isCountable(unit)} onClick={() => run(() => startWeight(p))}>Waga</button>
               </div>
-              <div className="row3">
-                <button disabled={!isCountable(unit)} onClick={() => run(() => startWeight(p))}>Waga</button>
+              <div className="row2">
                 <button disabled={p.skn7 !== undefined} onClick={() => { p.step = 'machine'; p.field = 'qty'; bump(); }}>Odczyt z maszyny</button>
                 <button disabled={p.skn7 !== undefined} onClick={() => { p.step = 'qty'; p.field = 'qty'; bump(); }}>Ręcznie</button>
               </div>
-              <div className="small warn-text">Rolka w worku MBB: wyłącznie licznik RTG przez worek. Nie otwieraj worka do pomiaru (J-STD-033).</div>
+              <div className="small warn-text">Rolki w worku MBB nie otwieraj do liczenia (J-STD-033): przy nienaruszonej plombie liczy się ilość z etykiety.</div>
             </div>
           )}
           {p.step === 'weight' && p.w && weightForm()}
+          {p.step === 'pweight' && patternForm()}
           {p.step === 'photo' && (
             <div className="row2">
               <label className="button big primary">Zrób zdjęcie<input type="file" accept="image/*" capture="environment" hidden data-testid="photo-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; run(() => photoCount(p, f)); }} /></label>
@@ -1021,11 +1048,16 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
           )}
           {p.step === 'add' && <button className="big primary wide" onClick={() => run(save)}>Dodaj +{pl(p.factor)} {unitLabel(unit)}</button>}
 
-          {(p.step === 'qty' || p.step === 'xray' || p.step === 'machine') && (
+          {(p.step === 'qty' || p.step === 'machine') && (
             <>
-              {p.step === 'xray' && <div className="small muted">Licznik RTG: wpisz wynik albo zeskanuj wydruk licznika.{s.inv.config.xrayDelta ? ` Dokładność δ = ${pl(String(Number(s.inv.config.xrayDelta) * 100))}% → szacunek.` : ' Metoda dokładna.'}</div>}
-              {field('qty', p.step === 'xray' ? 'Wynik licznika RTG' : p.step === 'machine' ? 'Odczyt z maszyny' : 'Ilość', 'qty')}
+              {field('qty', p.step === 'machine' ? 'Odczyt z maszyny' : 'Ilość', 'qty')}
               {preview && <div className={`preview ${preview.error ? 'err' : ''}`}>{preview.error ?? `= ${pl(preview.value!)} ${unitLabel(unit)}`}</div>}
+              {p.step === 'qty' && p.pattern && (
+                <div className="row2">
+                  <button onClick={() => { p.vals.qty = String(p.pattern!.pcs); bump(); }}>Pełny karton: {p.pattern.pcs}</button>
+                  <button className="primary" onClick={() => { startPatternWeight(p); bump(); }}>Waga z wzorca</button>
+                </div>
+              )}
               {p.step === 'qty' && (
                 <div className="row2">
                   {isCountable(unit) && <button onClick={() => run(() => startWeight(p))}>Waga</button>}
@@ -1042,7 +1074,6 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
                   <label className="check-inline"><input type="checkbox" checked={!!p.uUndet} onChange={(e) => { p.uUndet = e.target.checked; p.field = 'qty'; bump(); }} /> u nieokreślona</label>
                 </div>
               )}
-              {p.step === 'xray' && s.inv.config.reelTypes.length > 0 && reelFields(p, 'D [mm] — opcjonalnie, punkt kalibracji')}
               <Keypad onKey={onKey} />
             </>
           )}

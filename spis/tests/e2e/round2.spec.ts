@@ -51,7 +51,7 @@ test('P6 runda 2: raport → pakiet rundy 2 → sesja na drugim urządzeniu → 
   const o = JSON.parse(pkg.text);
   expect(o.payload.round).toBe(2);
   expect(o.payload.inventory.round2Locations).toEqual(['L-A01-01']);
-  expect(Object.keys(o.payload)).toEqual(['inventory', 'round', 'items', 'locations']); // nothing from round 1
+  expect(Object.keys(o.payload)).toEqual(['inventory', 'round', 'items', 'patterns', 'locations']); // nothing from round 1
 
   // Device B: another person, blind, only the list of whole locations.
   const ctxB = await browser.newContext();
@@ -235,8 +235,8 @@ test('AK-20 + AK-9: urządzenie zbiorcze z rundą 1 — sesja rundy 2 na ślepo,
   await expect(page.getByTestId('ns')).toBeVisible();
 });
 
-test('SKN-7: w rundzie 2 wylosowany wybór label_full wymaga potwierdzenia licznikiem RTG albo wagą (ziarno w sesji)', async ({ page }) => {
-  await newInventory(page, { locations: LOCS });
+test('SKN-7: w rundzie 2 wylosowany wybór label_full wymaga potwierdzenia wagą (ziarno w sesji)', async ({ page }) => {
+  await newInventory(page, { locations: LOCS, scales: [{ name: 'Waga A', unit: 'kg', d: '0,002' }] });
   await report(page);
   await download(page, 'Eksportuj pakiet rundy 2 (2 lokalizacji)');
   await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
@@ -258,10 +258,14 @@ test('SKN-7: w rundzie 2 wylosowany wybór label_full wymaga potwierdzenia liczn
   await scan(page, 'L-A01-01');
   await scan(page, reel('2412A'));
   await page.getByRole('button', { name: 'Tak', exact: true }).click();
-  await expect(page.getByTestId('skn7')).toContainText('potwierdź licznikiem RTG albo wagą');
+  await expect(page.getByTestId('skn7')).toContainText('potwierdź wagą');
   for (const n of ['Średnica', 'Odczyt z maszyny', 'Ręcznie']) await expect(page.getByRole('button', { name: n, exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Licznik RTG' }).click();
-  await keypad(page, '4980');
+  await page.getByRole('button', { name: 'Waga', exact: true }).click();
+  await keypad(page, '100');
+  await page.getByTestId('m1').click();
+  await keypad(page, '0,2');
+  await page.getByTestId('mnet').click();
+  await keypad(page, '9,96');
   await save(page);
   await expect(msg(page)).toHaveText('Kontrola losowa: zmierzono 4980, etykieta 5000. Zapisano wynik pomiaru.');
 
@@ -270,5 +274,5 @@ test('SKN-7: w rundzie 2 wylosowany wybór label_full wymaga potwierdzenia liczn
   await expect(page.getByTestId('label-qty')).toContainText('5000');
   await save(page);
   const e = await counts(page);
-  expect(e.map((x) => [x.method, x.qty, x.inputs.skn7])).toEqual([['xray_counter', '4980', 0], ['label_full', '5000', undefined]]);
+  expect(e.map((x) => [x.method, x.qty, x.inputs.skn7])).toEqual([['weight', '4980', 0], ['label_full', '5000', undefined]]);
 });

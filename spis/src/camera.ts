@@ -1,10 +1,10 @@
 /** SKN-1/SKN-2: native BarcodeDetector first; ZXing-C++ WASM (bundled, no CDN) for missing formats. */
 export interface Detected { rawValue: string; format: string; boundingBox?: { x: number; y: number; width: number; height: number } }
-export interface Detector { detect(src: HTMLVideoElement): Promise<Detected[]>; engine: string }
+export interface Detector { detect(src: ImageBitmapSource): Promise<Detected[]>; engine: string }
 
 const WANTED = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128', 'code_39', 'databar', 'databar_expanded', 'qr_code', 'data_matrix', 'pdf417'];
 
-interface DetectorLike { detect(src: HTMLVideoElement): Promise<Detected[]> }
+interface DetectorLike { detect(src: ImageBitmapSource): Promise<Detected[]> }
 type DetectorCtor = { new (o: { formats: string[] }): DetectorLike; getSupportedFormats(): Promise<string[]> };
 
 let cached: Promise<Detector> | null = null;

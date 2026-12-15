@@ -143,7 +143,7 @@ export function Report({ inventoryId }: { inventoryId: string }) {
   );
 }
 
-/** XR: the X-ray tab with its four views. XR-2, XR-3 and XR-4 work inside this device's open session. */
+/** XR: the X-ray tab. XR-2 and XR-4 work inside this device's open session; XR-3 (X-ray counter) removed at the user's request. */
 export function Xray({ inventoryId }: { inventoryId: string }) {
   const [open, setOpen] = useState<Session | undefined | null>(null);
   const app = useApp();
@@ -153,9 +153,6 @@ export function Xray({ inventoryId }: { inventoryId: string }) {
       <button className="wide row" onClick={() => go(`#/report/${inventoryId}`)}><b>Raport różnic i lista do ponownego liczenia</b><span className="small muted">XR-1: scalone sesje, runda 1 wobec rundy 2, konflikty, szacunki, anomalie</span></button>
       <button className="wide row" disabled={open === null} onClick={() => (open ? go(`#/vision/${open.id}`) : void info('Najpierw rozpocznij sesję', 'Statusy dotyczą wpisów sesji: Spis → Nowa sesja.'))}>
         <b>Statusy w kamerze i tryb seryjny</b><span className="small muted">XR-2: wiele kodów w kadrze; zielony — policzony w tej sesji, czerwony — konflikt, szary — niepoliczony; tryb seryjny zatwierdza listę jednym dotknięciem</span>
-      </button>
-      <button className="wide row" disabled={open === null} onClick={() => (open ? go(`#/count/${open.id}/rtg`) : void info('Najpierw rozpocznij sesję', 'Licznik RTG działa w sesji liczenia: Spis → Nowa sesja.'))}>
-        <b>Licznik RTG</b><span className="small muted">XR-3: skan etykiety rolki → wynik licznika (wpis albo skan wydruku); z pomiarem D powstaje punkt kalibracji</span>
       </button>
       <button className="wide row" disabled={open === null} onClick={() => (open ? go(`#/count/${open.id}/photo`) : void info('Najpierw rozpocznij sesję', 'Liczenie ze zdjęcia działa w sesji liczenia: Spis → Nowa sesja.'))}>
         <b>Liczenie ze zdjęcia</b><span className="small muted">XR-4: znaczniki stawia człowiek; detekcja tylko podpowiada, zlepione obiekty na żółto; miniatura zostaje jako dowód</span>

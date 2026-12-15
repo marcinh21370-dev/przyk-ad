@@ -194,3 +194,9 @@ img.evidence { width: 100%; border-radius: 8px; margin-bottom: 8px; }
 .ex-step p { margin: 6px 0; }
 .ex-do { margin: 6px 0 0; padding-left: 20px; }
 .ex-do li { margin: 4px 0; }
+
+/* Carton patterns */
+.pattern-card { display: flex; gap: 10px; align-items: flex-start; padding: 8px; margin: 6px 0; border: 1px solid var(--accent); border-radius: 10px; background: var(--on); }
+.pattern-card img { width: 110px; border-radius: 6px; flex-shrink: 0; }
+.pattern-row { flex-direction: row; gap: 10px; align-items: center; }
+.pattern-row img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; }

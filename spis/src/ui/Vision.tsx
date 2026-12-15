@@ -161,7 +161,7 @@ export function Vision({ sessionId }: { sessionId: string }) {
     await commit(entries, { id: session.id, ...patch });
     Object.assign(session, patch);
     feedback(checks.length ? 'warn' : 'ok');
-    setMsg(`Zapisano ${entries.length}.${checks.length ? ` Kontrola losowa (SKN-7): ${checks.join(', ')} — policz na ekranie liczenia licznikiem RTG albo wagą.` : ''}`);
+    setMsg(`Zapisano ${entries.length}.${checks.length ? ` Kontrola losowa (SKN-7): ${checks.join(', ')} — policz na ekranie liczenia wagą.` : ''}`);
     list.current.clear();
     invalidate();
     bump();

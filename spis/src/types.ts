@@ -124,6 +124,12 @@ export interface ProfileRecord {
 /** XR-4 evidence: thumbnail with the approved markers (≤ 200 KB JPEG). */
 export interface Photo { id: string; sessionId: string; entryId: string; ts: string; dataUrl: string; w: number; h: number; bytes: number }
 
+/**
+ * Carton pattern from a production label (photo + data): pieces per full carton, mass of one piece and the
+ * empty carton (tara), so a part-full carton is counted by weight without pouring it out. Masses in grams.
+ */
+export interface CartonPattern { id: string; code: string; name: string; pcs: number; unitMassG: string; runnerMassG?: string; taraG: string; note?: string; photo?: string; updatedAt: string }
+
 export interface DeviceSettings {
   deviceId: string;
   deviceName: string;
