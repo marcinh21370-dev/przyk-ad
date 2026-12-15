@@ -37,7 +37,7 @@ test('P3 rolka ze średnicą: punkt kalibracji z rolki z plombą, potem „Śred
   await page.getByRole('button', { name: 'Nie', exact: true }).click();
   await page.getByRole('button', { name: 'Średnica', exact: true }).click();
   await keypad(page, '65');
-  await expect(page.getByText('prawie pusta: policz licznikiem RTG albo ręcznie')).toBeVisible();
+  await expect(page.getByText('prawie pusta: policz ręcznie albo wagą')).toBeVisible();
   await page.getByRole('button', { name: 'Anuluj' }).click();
 
   const e = await counts(page);

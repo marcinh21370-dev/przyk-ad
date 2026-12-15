@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { download, EOT, GS, keypad, msg, newInventory, RS, save, scan, sessionId, startSession, toSummary } from './helpers';
+import { download, keypad, msg, newInventory, save, scan, sessionId, startSession, toSummary } from './helpers';
 
 test('DAN-6: przypomnienie o kopii poza telefonem po 30 min', async ({ page }) => {
   await page.clock.install();
@@ -75,18 +75,3 @@ test('DAN-7: arkusz do druku z SHA-256 pliku JSON; pusty formularz awaryjny', as
   await expect(page.getByText('Spis zakończono na pozycji nr ……')).toBeVisible();
 });
 
-test('XR-3: zakładka X-ray → Licznik RTG: skan etykiety rolki od razu do wyniku licznika', async ({ page }) => {
-  await newInventory(page);
-  await startSession(page, { mode: 'b', check: 'scan' });
-  await page.getByRole('button', { name: 'Wstecz' }).click();
-  await page.getByRole('button', { name: 'X-ray', exact: true }).click();
-  await page.getByRole('button', { name: /Licznik RTG/ }).click();
-  await expect(page.getByText(/Tryb licznika RTG \(XR-3\)/)).toBeVisible();
-  await scan(page, 'L-A01-01');
-  await scan(page, `[)>${RS}06${GS}1PRC0603FR-0710KL${GS}Q5000${GS}1T2412A${RS}${EOT}`);
-  await expect(page.getByText('Fabryczna plomba nienaruszona?')).toHaveCount(0);
-  await scan(page, '4990');
-  await expect(page.getByTestId('qty')).toHaveValue('4990');
-  await save(page);
-  await expect(msg(page)).toHaveText('Zapisano: RC0603FR-0710KL 4990 szt.');
-});

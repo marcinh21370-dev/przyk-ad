@@ -235,7 +235,6 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
       <h2>Ustawienia spisu</h2>
       {field('locationPrefix', 'Prefiks etykiet lokalizacji', 'Kod z tym prefiksem to lokalizacja, także spoza listy.')}
       {field('assetPrefix', 'Prefiks numerów inwentarzowych', 'Kod z tym prefiksem to środek trwały (ilość 1, unikalne ID). Puste = tylko z kartoteki (rodzaj „unikalna”).')}
-      {field('deltaPct', 'Dokładność licznika RTG δ [%]', 'Puste = licznik dokładny. Podane (np. 0,1) = szacunek, u = N·δ/√3.')}
       {field('uD', 'Niepewność pomiaru średnicy u_D [mm]', 'Do pomiaru średnicy rolki (etap 2).')}
       <div className="field"><span>Wagi: działka d i u — niepewność standardowa ze świadectwa wzorcowania (U/2), w jednostce wagi. Bez świadectwa u = d/√6 „z rozdzielczości”.</span>
         {cfg.scales.map((w, i) => {

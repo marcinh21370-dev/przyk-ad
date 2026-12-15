@@ -122,7 +122,7 @@ export function Example() {
         <li>Zeskanuj EAN-8 <b>96385074</b> (PDK-M8) → <b>Zdjęcie</b> → zrób zdjęcie → <b>Podpowiedz</b>.</li>
         <li>Dotknij pominiętej podkładki (dodaj), dotknij błędnego znacznika (usuń) → <b>Zatwierdź N</b>.</li>
       </Step>
-      <Step n={11} title="Rolka SMD" does="Etykieta producenta (kod 2D albo kolejne kody 1D: 1P, Q, 1T). Gdy fabryczna plomba jest cała, liczy się ilość z etykiety. Bez plomby: licznik RTG, średnica nawoju, waga albo ręcznie." needs="do średnicy typ rolki i punkt kalibracji (rolka z plombą zmierzona suwmiarką); do RTG licznik. Rolek w worku MBB nie otwieraj.">
+      <Step n={11} title="Rolka SMD" does="Etykieta producenta (kod 2D albo kolejne kody 1D: 1P, Q, 1T). Gdy fabryczna plomba jest cała, liczy się ilość z etykiety. Bez plomby: średnica nawoju, waga albo ręcznie." needs="do średnicy typ rolki i punkt kalibracji (rolka z plombą zmierzona suwmiarką). Rolek w worku MBB nie otwieraj.">
         <li>Zeskanuj etykietę MH10 z „Kodów testowych” → <b>Tak</b> → przy D wpisz <i>170</i>, typ 7″ → <b>Zapisz</b> (punkt kalibracji).</li>
         <li>Druga rolka: <b>Nie</b> → <b>Średnica</b> → D <i>120</i> → „2134 ± 111 szt. (szacunek…)” → <b>Zapisz</b>.</li>
       </Step>

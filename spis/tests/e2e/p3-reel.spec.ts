@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { counts, EOT, GS, msg, newInventory, RS, scan, startSession } from './helpers';
+import { counts, EOT, GS, keypad, msg, newInventory, RS, scan, startSession } from './helpers';
 
 const LABEL = `[)>${RS}06${GS}P12345-ABC${GS}1PRC0603FR-0710KL${GS}Q5000${GS}1T2412A${GS}10D2448${RS}${EOT}`;
 
-test('P3 rolka bez średnicy: etykieta 2D z plombą (label_full); druga etykieta (SKN-8); kody 1D + licznik RTG (XR-3)', async ({ page }) => {
+test('P3 rolka bez średnicy: etykieta 2D z plombą (label_full); druga etykieta (SKN-8); kody 1D + liczenie ręczne', async ({ page }) => {
   await newInventory(page);
   await startSession(page, { mode: 'b', check: 'scan' }); // SKN-11: separators verified
   await scan(page, 'L-A01-01');
@@ -39,9 +39,8 @@ test('P3 rolka bez średnicy: etykieta 2D z plombą (label_full); druga etykieta
   await expect(page.getByText('Fabryczna plomba nienaruszona?').first()).toBeVisible();
   await tap('Nie');
   await expect(page.getByText('J-STD-033')).toBeVisible();
-  await tap('Licznik RTG');
-  await scan(page, '4980');
-  await expect(page.getByTestId('qty')).toHaveValue('4980');
+  await tap('Ręcznie');
+  await keypad(page, '4980');
   await tap('Zapisz');
   expect(taps).toBeLessThanOrEqual(4);
   await expect(msg(page)).toHaveText('Zapisano: RC0603FR-0710KL 4980 szt.');
@@ -49,7 +48,7 @@ test('P3 rolka bez średnicy: etykieta 2D z plombą (label_full); druga etykieta
   const e = await counts(page);
   expect(e.map((x) => [x.locationCode, x.method, x.qty, x.lot, x.dateCode, x.u])).toEqual([
     ['L-A01-01', 'label_full', '5000', '2412A', '2448', undefined],
-    ['L-A01-02', 'xray_counter', '4980', '2412A', undefined, undefined], // δ empty → exact
+    ['L-A01-02', 'manual', '4980', '2412A', undefined, undefined],
   ]);
   expect(e[0].inputs).toMatchObject({ labelQty: '5000', labelQtySrc: 'Q', mpn: 'RC0603FR-0710KL' });
   expect(e[1].rawCode).toBe('1PRC0603FR-0710KL + Q5000 + 1T2412A');
