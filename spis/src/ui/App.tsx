@@ -14,6 +14,7 @@ import { Diag } from './Diag';
 import { Report, Xray } from './Report';
 import { PrintForm, PrintSession } from './Print';
 import { Vision } from './Vision';
+import { Example } from './Example';
 
 /** SKN-3: the field that received the first characters of a scan gets its value back (React sees an input event). */
 function snapshot(t: EventTarget | null): Snapshot | null {
@@ -93,6 +94,7 @@ export function App() {
         : page === 'form' && id ? <PrintForm key={id} inventoryId={id} />
         : page === 'settings' ? <SettingsScreen />
         : page === 'diag' ? <Diag />
+        : page === 'example' ? <Example />
         : <Home />}
       <DialogHost />
     </Ctx.Provider>

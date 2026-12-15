@@ -187,3 +187,10 @@ img.evidence { width: 100%; border-radius: 8px; margin-bottom: 8px; }
 .mark.new { border-color: #9aa4b2; background: rgba(154, 164, 178, 0.35); }
 .mark.none, .mark.pending { border: 2px dashed rgba(255, 255, 255, 0.7); background: none; }
 .legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 4px 0 10px; vertical-align: middle; }
+
+/* Example / tutorial */
+.hint { font-size: 13px; color: var(--muted); margin: 4px 0; }
+.ex-step h2 { margin-top: 0; }
+.ex-step p { margin: 6px 0; }
+.ex-do { margin: 6px 0 0; padding-left: 20px; }
+.ex-do li { margin: 4px 0; }
