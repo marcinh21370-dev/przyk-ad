@@ -125,6 +125,8 @@ export function Home() {
         </div>
       ))}
 
+      <button className="wide" onClick={() => go('#/example')}>Przykład krok po kroku (dla nowych użytkowników)</button>
+
       <h2>Narzędzia</h2>
       <div className="row2">
         <button onClick={() => go('#/diag')}>Diagnostyka skanera</button>
