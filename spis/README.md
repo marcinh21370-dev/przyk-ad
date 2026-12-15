@@ -2,7 +2,7 @@
 
 Aplikacja webowa do spisu z natury na telefonie, terminalu i komputerze ze skanerem. Działa bez serwera i bez internetu. Każdy wpis mówi **co** (pozycja), **gdzie** (lokalizacja) i **ile** (ilość, jednostka, metoda, niepewność). Aplikacja nie zna stanu księgowego: liczy, kontroluje i eksportuje.
 
-Etap 1 (pilotaż): plan w [docs/PLAN.md](docs/PLAN.md), raport w [docs/RAPORT-ETAP-1.md](docs/RAPORT-ETAP-1.md).
+Plan: [docs/PLAN.md](docs/PLAN.md). Raporty: [etap 1 (pilotaż)](docs/RAPORT-ETAP-1.md), [etap 2 (kontrola)](docs/RAPORT-ETAP-2.md).
 
 ## Uruchomienie
 
@@ -85,7 +85,7 @@ Pierwsze otwarcie musi być online. Potem aplikacja działa w całości bez siec
 **Przed spisem (koordynator)**
 1. **Nowy spis**: nazwa, pole spisowe, cut-off, zespół, osoba materialnie odpowiedzialna.
 2. Opcjonalnie wczytaj `kartoteka.csv`, `aliasy.csv` i `lokalizacje.csv` (bez ilości). Sprawdź raport importu.
-3. **Ustawienia spisu**: prefiks etykiet lokalizacji (domyślnie `L-`), prefiks numerów inwentarzowych, dokładność licznika RTG, typy rolek.
+3. **Ustawienia spisu**: prefiks etykiet lokalizacji (domyślnie `L-`), prefiks numerów inwentarzowych, dokładność licznika RTG, **wagi** (działka d, a jeśli jest świadectwo wzorcowania — niepewność standardowa u = U/2) i **typy rolek** (zmierzona średnica piasty).
 4. **Eksportuj pakiet spisu** i przekaż plik pozostałym urządzeniom. Na nich: **Dołącz (pakiet spisu)**.
 
 **Start sesji**
@@ -98,12 +98,22 @@ Pierwsze otwarcie musi być online. Potem aplikacja działa w całości bez siec
 3. **Tryb „Skan = +1”:** każdy skan ze skanera to +1 (albo + przelicznik kartonu). Kamerą dodajesz dopiero po dotknięciu **Dodaj**. **Licznik**: przyciski +1 / −1 / +10.
 4. **Rolka SMD:** skan etykiety (jeden kod 2D albo po kolei 1P, Q, 1T) → „Fabryczna plomba nienaruszona?” **Tak** → **Zapisz** (ilość z etykiety). **Nie** → **Licznik RTG**: wpisz wynik albo zeskanuj go z wydruku → **Zapisz**. **Rolki w worku MBB nie otwieraj.** Liczy się ją wyłącznie licznikiem RTG przez worek.
 5. **Środek trwały:** skan numeru inwentarzowego → opcjonalnie stan → **Zapisz** (ilość 1).
-6. Na koniec lokalizacji: **Zakończ lokalizację**, a gdy lokalizacja jest pusta, **Pusta**. Bieżąca lokalizacja się zeruje.
+6. **Drobnica (waga):** skan → **Waga** → próbka: liczba sztuk n_s, waga, masa (dla rozrzutu mas dodaj co najmniej 3 próbki po n_s sztuk) → masa netto całości **z odsypaną z powrotem próbką** (jeśli próbka zostaje obok, odznacz pole, a aplikacja ją doliczy) → wynik „n ± U (szacunek)” → **Zapisz**. Przy kolejnej lokalizacji tej samej pozycji aplikacja podsuwa próbkę z profilu: ważysz już tylko całość.
+7. **Rolka bez plomby — średnica:** **Nie** → **Średnica** → typ rolki → zmierzona średnica nawoju D → **Zapisz**. Wzorzec powstaje z rolek o znanej ilości: przy **Tak** (plomba) albo przy liczniku RTG wpisz też D — to punkt kalibracji. Komunikat „prawie pusta” oznacza: policz licznikiem RTG albo ręcznie.
+8. Na koniec lokalizacji: **Zakończ lokalizację**, a gdy lokalizacja jest pusta, **Pusta**. Bieżąca lokalizacja się zeruje.
+
+**Kopia:** co 30 minut lub co 200 wpisów pojawia się pasek „Zrób kopię poza telefonem” — dotknij **Eksportuj JSON** i wyślij plik (np. do koordynatora).
 
 **Sygnały:** krótki wysoki dźwięk i zielony błysk = zapisane. Dwa tony i pomarańczowy = ostrzeżenie (np. duplikat, „Ta sama rolka, druga etykieta?”). Niski długi dźwięk i czerwony = błąd, **nic nie zapisano**. Przeczytaj komunikat.
 
 **Pomyłki:** **Cofnij ostatni** cofa ostatni wpis. **Menu → Wszystkie wpisy** pozwala skorygować albo cofnąć dowolny wpis (z powodem). **Przelicz od nowa** zastępuje wszystkie wpisy tej lokalizacji z Twojej sesji nowym liczeniem. Nic nie jest kasowane: korekty to nowe wpisy, widoczne w historii.
 
-**Koniec:** **Menu → Podsumowanie** → eksport **JSON** (pełna kopia z sumą SHA-256), **XLSX** (dla ludzi), **CSV** (dla systemów). Plik wyślij lub zapisz poza telefonem. Potem **Zamknij sesję**: od tej chwili sesja jest tylko do odczytu i eksportu.
+**Koniec:** **Menu → Podsumowanie** → eksport **JSON** (pełna kopia z sumą SHA-256), **XLSX** (dla ludzi), **CSV** (dla systemów). Plik wyślij lub zapisz poza telefonem. **Arkusz do druku** daje protokół z ilościami, miejscem na podpisy i sumą SHA-256 ostatniego pliku JSON (eksportuj JSON przed drukiem). Potem **Zamknij sesję**: od tej chwili sesja jest tylko do odczytu i eksportu. Gdy telefon zawiedzie: **Formularz papierowy** na ekranie spisu (ten sam układ, puste wiersze).
+
+**Runda 2 — kontrola na ślepo**
+1. Koordynator: **Importuj sesje (JSON)** od wszystkich liczących → **X-ray → Raport różnic**. Na liście do ponownego liczenia są całe lokalizacje; odznacz zbędne (lokalizacji z u „nieokreśloną” odznaczyć się nie da) → **Eksportuj pakiet rundy 2**.
+2. Kontrolujący (inna osoba): **Dołącz** pakietem rundy 2 → sesja **runda 2** → **Lista do przeliczenia** pokazuje tylko lokalizacje, bez kodów i ilości. Liczy się jak w rundzie 1. Na koniec eksport JSON i zamknięcie sesji.
+3. Koordynator importuje sesje rundy 2 → raport różnic: zgodne / różnica / nieokreślona. Szacunki są zgodne, gdy |Δ| ≤ 2·√(u₁² + u₂²). Dotknięcie pozycji pokazuje pełną historię wpisów. Decyzję o różnicach podejmuje komisja.
+4. W trakcie sesji rundy 2 urządzenie ukrywa dane innych sesji (także na urządzeniu koordynatora). W rundzie 2 część wyborów „plomba nienaruszona” jest losowo kierowana do potwierdzenia licznikiem RTG albo wagą.
 
 **Problemy ze skanerem:** **Diagnostyka skanera** pokazuje surowy odczyt (⟨GS⟩, ⟨RS⟩, ⟨EOT⟩), odstępy między znakami i wynik parsera. Gdy skan „nie wchodzi”, a znaki pojawiają się w polach, ustaw prefiks albo podnieś próg odstępu. Zawsze można też użyć **Kod ręcznie** (ta sama walidacja).

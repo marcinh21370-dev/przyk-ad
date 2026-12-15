@@ -43,7 +43,7 @@ test('POZ-2: alias do dwóch indeksów → pytanie; nieznany kod → przypisanie
   await page.getByTestId('corr-qty').fill('90');
   await page.getByTestId('corr-reason').fill('przeliczono ponownie');
   await page.getByRole('button', { name: 'Zapisz korektę' }).click();
-  await page.getByRole('button', { name: 'OK' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
   await expect(page.getByTestId('entry-row').filter({ hasText: 'skorygowany' })).toHaveCount(1);
 
   const e = await counts(page);

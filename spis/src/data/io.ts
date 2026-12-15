@@ -1,6 +1,7 @@
 import type { Entry, Inventory, Item, Location, ProfileRecord, Session } from '../types';
 import { METHOD_LABEL } from '../types';
-import { db } from '../db';
+import { db, nowIso, openSession } from '../db';
+import { planMerge } from '../core/merge';
 import { wrapJson, unwrapJson } from '../core/exportJson';
 import { buildXlsx, type Cell } from '../core/xlsx';
 import { toCsv } from '../core/csv';
@@ -61,6 +62,8 @@ async function names(inventoryId: string, session: Session) {
 }
 
 const uCell = (e: Pick<Entry, 'u'>): Cell => (e.u === undefined ? '' : e.u === null ? 'nieokreślona' : expandedU(e.u));
+/** Estimate notes for people: KAL-3/4 remarks and section 3 „z rozdzielczości”. */
+const noteCell = (e: Entry) => [e.inputs.uNote, e.inputs.uRes ? 'u masy z rozdzielczości' : '', e.inputs.unknown ? 'kod nieznany' : '', e.note].filter(Boolean).join('; ');
 
 /** DAN-4: XLSX for people — codes, lots and IDs always text cells (AK-13). */
 export async function exportXlsx(sessionId: string) {
@@ -77,11 +80,11 @@ export async function exportXlsx(sessionId: string) {
     i + 1, localTime(e.ts), e.locationCode, e.itemKey, nm.get(e.itemKey) ?? '', e.rawCode, e.uniqueId ?? '', e.lot ?? '', e.dateCode ?? '', e.owner,
     e.kind ? '' : Number(e.qty), e.unit, e.kind ? '' : METHOD_LABEL[e.method], uCell(e), isEstimate(e) ? 'tak' : '', e.condition ?? '',
     st.get(e.id) ?? '', e.kind === 'loc_done' ? 'lokalizacja zakończona' : e.kind === 'loc_empty' ? 'lokalizacja pusta' : e.kind === 'void' ? 'cofnięcie' : 'liczenie',
-    e.corrects ?? '', e.reason ?? '', e.supersedes?.length ?? '', [e.inputs.unknown ? 'kod nieznany' : '', e.note ?? ''].filter(Boolean).join('; '), e.id,
+    e.corrects ?? '', e.reason ?? '', e.supersedes?.length ?? '', noteCell(e), e.id,
   ]));
   const sumRows = (byLoc: boolean): Cell[][] => [
-    [...(byLoc ? ['Lokalizacja'] : []), 'Indeks', 'Nazwa', 'Właściciel', 'Ilość', 'Jednostka', '± U', 'Szacunek', 'Wpisów'],
-    ...sumEntries(eff, byLoc).map((r) => [...(byLoc ? [r.locationCode ?? ''] : []), r.itemKey, nm.get(r.itemKey) ?? '', r.owner, Number(r.qty), r.unit, uCell(r), r.estimate ? 'tak' : '', r.count]),
+    [...(byLoc ? ['Lokalizacja'] : []), 'Indeks', 'Nazwa', 'Właściciel', 'Ilość', 'Jednostka', '± U', 'Szacunek', 'Wpisów', 'Uwagi'],
+    ...sumEntries(eff, byLoc).map((r) => [...(byLoc ? [r.locationCode ?? ''] : []), r.itemKey, nm.get(r.itemKey) ?? '', r.owner, Number(r.qty), r.unit, uCell(r), r.estimate ? 'tak' : '', r.count, r.notes?.join('; ') ?? '']),
   ];
   const marks = new Map(eff.filter((e) => e.kind).map((e) => [e.locationCode, e.kind]));
   const counted = new Map<string, number>();
@@ -116,15 +119,60 @@ export async function exportCsv(sessionId: string) {
   return { text: toCsv([head, ...rows], new Set([2, 3, 4, 5, 6, 7])), filename: `${fileBase(inventory, session)}.csv` };
 }
 
-/** DAN-9: package for devices joining the inventory (never contains counts). */
-export async function exportPackage(inventoryId: string) {
+/**
+ * DAN-9: package for devices joining the inventory. Never contains counts; the round-2 package adds only
+ * the list of whole locations to recount (section 3: nothing else from round 1).
+ */
+export async function exportPackage(inventoryId: string, round2?: string[]) {
+  if (round2) await db.inventories.update(inventoryId, { round2Locations: round2 });
   const inv = (await db.inventories.get(inventoryId))!;
   const items = (await db.items.where('inventoryId').equals(inventoryId).toArray()).map(({ aliasKeys: _, ...it }) => it);
   const locations = await db.locations.where('inventoryId').equals(inventoryId).toArray();
-  const { coordinator: _c, ...inventory } = inv;
-  const payload: PackagePayload = { inventory, round: 1, items, locations };
+  const { coordinator: _c, round2Locations: _r, ...inventory } = inv;
+  const payload: PackagePayload = { inventory: round2 ? { ...inventory, round2Locations: round2 } : inventory, round: round2 ? 2 : 1, items, locations };
   const { text, sha256 } = await wrapJson('spis-pakiet', payload);
-  return { text, sha256, filename: `pakiet_${fileBase(inv)}.json` };
+  return { text, sha256, filename: `pakiet${round2 ? '_runda2' : ''}_${fileBase(inv)}.json` };
+}
+
+/** DAN-6/DAN-7: remember the last full copy that left the device. */
+export async function markBackup(sessionId: string, sha256: string) {
+  const total = await db.entries.where('sessionId').equals(sessionId).count();
+  await db.sessions.update(sessionId, { lastBackup: { ts: nowIso(), total, sha256 } });
+}
+
+export interface ImportResult { inventory: Inventory; created: boolean; sessions: number; entries: number; known: number; closedSkipped: number }
+
+/**
+ * DAN-5: sessions from other devices (JSON export), merged by entry and profile record id (idempotent).
+ * LCZ-3: sessions of another round only after the open session on this device is closed.
+ */
+export async function importSessions(text: string, deviceId: string): Promise<ImportResult> {
+  const { payload } = await unwrapJson<SessionExport>(text, 'spis-eksport');
+  const open = await openSession();
+  const other = payload.sessions.find((s) => open && s.round !== open.round);
+  if (open && other) throw new Error(`Na tym urządzeniu jest otwarta sesja rundy ${open.round}. Import sesji rundy ${other.round} jest możliwy po jej zamknięciu (LCZ-3).`);
+  let inventory = await db.inventories.get(payload.inventory.id);
+  const created = !inventory;
+  let res!: ImportResult;
+  await db.transaction('rw', [db.inventories, db.sessions, db.entries, db.profile], async () => {
+    if (!inventory) {
+      // Without the package this device has no master file or location list: counts stay as imported.
+      inventory = { ...payload.inventory, coordinator: false, itemCount: 0, locationCount: 0 };
+      await db.inventories.add(inventory);
+    }
+    const local = (await db.sessions.bulkGet(payload.sessions.map((s) => s.id))).filter((s): s is Session => !!s);
+    const plan = planMerge({
+      sessions: new Map(local.map((s) => [s.id, s])),
+      entryIds: new Set(await db.entries.where('id').anyOf(payload.entries.map((e) => e.id)).primaryKeys()),
+      profileIds: new Set(await db.profile.where('id').anyOf(payload.profile.map((p) => p.id)).primaryKeys()),
+      deviceId,
+    }, payload);
+    await db.sessions.bulkPut(plan.sessions);
+    await db.entries.bulkAdd(plan.entries);
+    await db.profile.bulkAdd(plan.profile);
+    res = { inventory, created, sessions: plan.sessions.length, entries: plan.entries.length, known: plan.known, closedSkipped: plan.closedSkipped.length };
+  });
+  return res;
 }
 
 export async function importPackage(text: string): Promise<Inventory> {

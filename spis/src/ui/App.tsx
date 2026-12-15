@@ -3,7 +3,7 @@ import type { DeviceSettings } from '../types';
 import { loadSettings, saveSettings as persistSettings } from '../db';
 import { Wedge, type Snapshot } from '../core/wedge';
 import { Ctx, DialogHost, scanOverride, useHash, type AppCtx, type RawScan } from './common';
-import { prefs, unlockAudio } from './feedback';
+import { feedback, prefs, unlockAudio } from './feedback';
 import { Counting } from './Counting';
 import { Home } from './Home';
 import { InventoryScreen } from './InventoryScreen';
@@ -11,6 +11,8 @@ import { Entries } from './Entries';
 import { Summary } from './Summary';
 import { SettingsScreen } from './SettingsScreen';
 import { Diag } from './Diag';
+import { Report, Xray } from './Report';
+import { PrintForm, PrintSession } from './Print';
 
 /** SKN-3: the field that received the first characters of a scan gets its value back (React sees an input event). */
 function snapshot(t: EventTarget | null): Snapshot | null {
@@ -44,7 +46,11 @@ export function App() {
     document.documentElement.dataset.theme = settings.theme;
     const opts = { prefix: settings.prefix, maxGap: settings.maxGap, minLen: settings.minLen };
     if (wedge.current) wedge.current.opts = opts;
-    else wedge.current = new Wedge(opts, ({ raw, gaps }) => (scanOverride.current ?? scanRef.current)?.({ raw, gaps, source: 'wedge' }), snapshot);
+    else wedge.current = new Wedge(opts, ({ raw, gaps }) => {
+      const to = scanOverride.current ?? scanRef.current;
+      if (to) to({ raw, gaps, source: 'wedge' });
+      else feedback('warn'); // this screen does not take scans: say so instead of silence
+    }, snapshot);
   }, [settings]);
 
   useEffect(() => {
@@ -75,10 +81,14 @@ export function App() {
   const [page, id] = route;
   return (
     <Ctx.Provider value={ctx}>
-      {page === 'count' && id ? <Counting key={id} sessionId={id} />
+      {page === 'count' && id ? <Counting key={id + (route[2] ?? '')} sessionId={id} rtg={route[2] === 'rtg'} />
         : page === 'inv' && id ? <InventoryScreen key={id} inventoryId={id} />
         : page === 'entries' && id ? <Entries key={id} sessionId={id} />
         : page === 'summary' && id ? <Summary key={id} sessionId={id} />
+        : page === 'report' && id ? <Report key={id} inventoryId={id} />
+        : page === 'xray' && id ? <Xray key={id} inventoryId={id} />
+        : page === 'print' && id ? <PrintSession key={id} sessionId={id} />
+        : page === 'form' && id ? <PrintForm key={id} inventoryId={id} />
         : page === 'settings' ? <SettingsScreen />
         : page === 'diag' ? <Diag />
         : <Home />}

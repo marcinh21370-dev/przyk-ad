@@ -120,3 +120,21 @@ export function checkQty(expr: string, unit: string, exact = true): QtyCheck {
 }
 
 export const isExpression = (expr: string) => /[-+*/×÷−()]/.test(expr.replace(/^\s*-/, ''));
+
+export const toNum = (x: Q) => Number(x.n) / Number(x.d);
+
+/** Nearest whole number, halves up (quantities are never negative). */
+export const roundHalfUp = (x: Q): bigint => (2n * x.n + x.d) / (2n * x.d);
+
+/** Decimal string rounded to `digits` places, trailing zeros dropped. */
+export const fixed = (x: Q, digits: number) => {
+  const f = 10n ** BigInt(digits);
+  return toDecimal(q(roundHalfUp(mul(x, q(f))), f))!;
+};
+
+/** Display form: decimal comma; 5+ integer digits grouped with a non-breaking space (Polish style: 21 340, but 2134). */
+export function fmt(dec: string): string {
+  const [i, f] = dec.split('.');
+  const neg = i.startsWith('-'), d = neg ? i.slice(1) : i;
+  return (neg ? '-' : '') + (d.length > 4 ? d.replace(/\B(?=(\d{3})+$)/g, ' ') : d) + (f ? `,${f}` : '');
+}

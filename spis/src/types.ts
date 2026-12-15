@@ -38,7 +38,8 @@ export interface Entry {
 }
 
 export interface ReelType { id: string; name: string; hub: string }
-export interface Scale { id: string; name: string; d: string; u?: string }
+/** d and the certificate's standard uncertainty u in the scale's unit. */
+export interface Scale { id: string; name: string; unit: 'kg' | 'g'; d: string; u?: string }
 
 export interface InventoryConfig {
   locationPrefix: string;
@@ -85,6 +86,10 @@ export interface Session {
   /** POZ-3: codes seen without a master file. */
   localItems: Record<string, { name?: string; unit: string }>;
   scannerCheck?: { ts: string; result: string };
+  /** DAN-6/DAN-7: last full copy (JSON) that left the device. */
+  lastBackup?: { ts: string; total: number; sha256: string };
+  /** SKN-7: number of label_full choices so far (index of the next seeded draw). */
+  labelChoices?: number;
 }
 
 export interface Item {

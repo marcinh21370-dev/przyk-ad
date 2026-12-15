@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { Inventory, InventoryConfig, Session } from '../types';
-import { db, nowIso, openSession, uuid } from '../db';
+import type { Inventory, InventoryConfig, Scale, Session } from '../types';
+import { blindSession, db, nowIso, openSession, uuid } from '../db';
 import { parseAliases, parseItems, parseLocations, type ImportReport } from '../data/master';
-import { exportPackage, importPackage, localTime, share } from '../data/io';
+import { exportPackage, importPackage, importSessions, localTime, share } from '../data/io';
 import { decodeText } from '../core/csv';
 import { div, parseDecimal, pl, q, toDecimal } from '../core/qty';
 import { confirm, go, info, Screen, useApp } from './common';
@@ -32,13 +32,19 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
   const [cfg, setCfg] = useState<InventoryConfig & { deltaPct: string } | null>(null);
   const [person, setPerson] = useState('');
   const [mode, setMode] = useState<Session['mode']>('b');
+  const [round, setRound] = useState<1 | 2>(1);
+  const [blind, setBlind] = useState<Session | undefined>();
 
   const load = async () => {
     const i = await db.inventories.get(inventoryId);
     if (!i) return go('#/');
     setInv(i);
     setCfg({ ...i.config, deltaPct: pct(i.config.xrayDelta) });
-    setSessions((await db.sessions.where('inventoryId').equals(inventoryId).toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    if (i.round2Locations?.length && !i.coordinator) setRound(2);
+    const b = await blindSession(inventoryId);
+    setBlind(b);
+    const all = (await db.sessions.where('inventoryId').equals(inventoryId).toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    setSessions(b ? all.filter((x) => x.id === b.id) : all);
   };
   useEffect(() => void load(), [inventoryId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!inv || !cfg) return <Screen title="Spis" back="#/">Ładowanie…</Screen>;
@@ -94,10 +100,15 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
       if (deltaPct.trim()) xrayDelta = toDecimal(div(parseDecimal(deltaPct), q(100n)))!;
       if (c.uD.trim()) parseDecimal(c.uD);
       for (const t of c.reelTypes) if (!t.name.trim() || Number(parseDecimal(t.hub).n) <= 0) throw new Error(`Typ rolki „${t.name}”: podaj nazwę i średnicę piasty`);
+      for (const w of c.scales) {
+        if (!w.name.trim() || parseDecimal(w.d).n <= 0n) throw new Error(`Waga „${w.name}”: podaj nazwę i działkę d`);
+        if (w.u?.trim() && parseDecimal(w.u).n <= 0n) throw new Error(`Waga „${w.name}”: niepewność u musi być dodatnia`);
+      }
     } catch (e) {
       return info('Błędne ustawienia', (e as Error).message);
     }
-    const config: InventoryConfig = { ...c, locationPrefix: c.locationPrefix.trim().toUpperCase(), assetPrefix: c.assetPrefix.trim().toUpperCase(), xrayDelta, uD: c.uD.trim().replace(',', '.') || '1', reelTypes: c.reelTypes.map((t) => ({ ...t, hub: t.hub.replace(',', '.') })) };
+    const config: InventoryConfig = { ...c, locationPrefix: c.locationPrefix.trim().toUpperCase(), assetPrefix: c.assetPrefix.trim().toUpperCase(), xrayDelta, uD: c.uD.trim().replace(',', '.') || '1', reelTypes: c.reelTypes.map((t) => ({ ...t, hub: t.hub.replace(',', '.') })),
+      scales: c.scales.map((w) => ({ ...w, d: w.d.replace(',', '.'), u: w.u?.trim() ? w.u.replace(',', '.') : undefined })) };
     await db.inventories.update(inv.id, { config });
     await info('Zapisano ustawienia spisu', 'Urządzenia dołączone wcześniej potrzebują nowego pakietu.');
     await load();
@@ -125,6 +136,22 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
     }
   };
 
+  /** DAN-5: sessions exported on other devices. */
+  const importJson = async (files: FileList | null) => {
+    const lines: string[] = [];
+    for (const f of [...(files ?? [])]) {
+      try {
+        const r = await importSessions(decodeText(await f.arrayBuffer()), app.settings.deviceId);
+        if (r.inventory.id !== inv.id) lines.push(`${f.name}: inny spis („${r.inventory.name}”) — dodano tam`);
+        else lines.push(`${f.name}: sesje ${r.sessions}, nowe wpisy ${r.entries}, już były ${r.known}${r.closedSkipped ? `, sesje zamknięte bez zmian: ${r.closedSkipped}` : ''}`);
+      } catch (e) {
+        lines.push(`${f.name}: ${(e as Error).message}`);
+      }
+    }
+    await info('Import sesji', <>{lines.map((l, i) => <div key={i}>{l}</div>)}</>);
+    await load();
+  };
+
   const newSession = async () => {
     if (!person.trim()) return info('Podaj osobę lub zespół');
     const open = await openSession();
@@ -132,7 +159,7 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
     if (open) return info('Na tym urządzeniu jest otwarta sesja', 'Zamknij ją (Podsumowanie → Zamknij sesję) albo wróć do niej z ekranu głównego.');
     if (updateReady() && (await confirm('Dostępna nowa wersja', 'W trakcie sesji aktualizacja jest zablokowana (DAN-8). Zainstalować ją teraz, przed rozpoczęciem sesji?', 'Zainstaluj teraz'))) return applyUpdate();
     const s: Session = {
-      id: uuid(), inventoryId: inv.id, round: 1, person: person.trim(), deviceId: app.settings.deviceId, deviceName: app.settings.deviceName,
+      id: uuid(), inventoryId: inv.id, round, person: person.trim(), deviceId: app.settings.deviceId, deviceName: app.settings.deviceName,
       status: 'open', createdAt: nowIso(), seed: crypto.getRandomValues(new Uint32Array(1))[0], mode, currentLocation: null, assignments: {}, localItems: {},
     };
     await db.sessions.add(s);
@@ -152,13 +179,20 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
       <div className="small muted">{[inv.area, inv.cutoff && `cut-off ${inv.cutoff.replace('T', ' ')}`, inv.team && `zespół: ${inv.team}`, inv.responsible && `odpowiedzialny: ${inv.responsible}`].filter(Boolean).join(' · ')}</div>
       <div className="small">Kartoteka: {inv.itemCount || 'brak (kluczem jest kod)'} · lokalizacje: {inv.locationCount || 'brak listy (rozpoznawanie po prefiksie)'} · {inv.coordinator ? 'to urządzenie jest koordynatorem' : 'dołączono pakietem'}</div>
 
+      <div className="row3">
+        <button onClick={() => go(`#/xray/${inv.id}`)} disabled={!!blind}>X-ray</button>
+        <label className={`button ${blind ? 'disabled' : ''}`}>Importuj sesje (JSON)<input type="file" accept=".json,application/json" multiple hidden disabled={!!blind} onChange={(e) => void importJson(e.target.files).finally(() => (e.target.value = ''))} data-testid="file-sessions" /></label>
+        <button onClick={() => go(`#/form/${inv.id}`)}>Formularz papierowy</button>
+      </div>
+      {blind && <div className="banner warn">Trwa sesja rundy 2 (na ślepo): sesje rundy 1, raport różnic i import są ukryte do jej zamknięcia (LCZ-3).</div>}
+
       <h2>Sesje na tym urządzeniu</h2>
       <ul className="list">
         {sessions.map((s) => (
           <li key={s.id}>
-            <button className="row" onClick={() => go(s.status === 'open' ? `#/count/${s.id}` : `#/summary/${s.id}`)}>
+            <button className="row" onClick={() => go(s.status === 'open' && s.deviceId === app.settings.deviceId ? `#/count/${s.id}` : `#/summary/${s.id}`)}>
               <b>{s.person} · runda {s.round}</b>
-              <span className="small muted">{s.status === 'open' ? 'otwarta' : `zamknięta ${localTime(s.closedAt!)}`} · {localTime(s.createdAt)} · {s.deviceName}</span>
+              <span className="small muted">{s.status === 'open' ? 'otwarta' : `zamknięta ${localTime(s.closedAt!)}`} · {localTime(s.createdAt)} · {s.deviceName}{s.deviceId !== app.settings.deviceId ? ' · zaimportowana' : ''}</span>
             </button>
           </li>
         ))}
@@ -168,7 +202,12 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
           <h2>Nowa sesja</h2>
           <label className="field"><span>Osoba lub zespół liczący</span><input value={person} onChange={(e) => setPerson(e.target.value)} data-testid="person" /></label>
           <div className="field"><span>Runda</span>
-            <div className="row2"><button className="on" aria-pressed>1 — liczenie</button><button disabled title="Etap 2">2 — kontrola (etap 2)</button></div>
+            <div className="row2">
+              <button className={round === 1 ? 'on' : ''} aria-pressed={round === 1} onClick={() => setRound(1)}>1 — liczenie</button>
+              <button className={round === 2 ? 'on' : ''} aria-pressed={round === 2} disabled={!inv.round2Locations?.length} onClick={() => setRound(2)}>2 — kontrola na ślepo</button>
+            </div>
+            {round === 2 && <span className="small muted">Lista do przeliczenia: {inv.round2Locations?.length} lokalizacji. Liczy inna osoba niż w rundzie 1.</span>}
+            {!inv.round2Locations?.length && <span className="small muted">Runda 2 po wczytaniu pakietu rundy 2 (koordynator: X-ray → Raport różnic).</span>}
           </div>
           <div className="field"><span>Tryb liczenia (można zmienić w trakcie)</span>
             <div className="modes">{MODES.map(([m, l]) => <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{l}</button>)}</div>
@@ -198,6 +237,21 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
       {field('assetPrefix', 'Prefiks numerów inwentarzowych', 'Kod z tym prefiksem to środek trwały (ilość 1, unikalne ID). Puste = tylko z kartoteki (rodzaj „unikalna”).')}
       {field('deltaPct', 'Dokładność licznika RTG δ [%]', 'Puste = licznik dokładny. Podane (np. 0,1) = szacunek, u = N·δ/√3.')}
       {field('uD', 'Niepewność pomiaru średnicy u_D [mm]', 'Do pomiaru średnicy rolki (etap 2).')}
+      <div className="field"><span>Wagi: działka d i u — niepewność standardowa ze świadectwa wzorcowania (U/2), w jednostce wagi. Bez świadectwa u = d/√6 „z rozdzielczości”.</span>
+        {cfg.scales.map((w, i) => {
+          const set = (o: Partial<Scale>) => setCfg({ ...cfg, scales: cfg.scales.map((x, j) => (j === i ? { ...x, ...o } : x)) });
+          return (
+            <div className="row4" key={w.id}>
+              <input aria-label="Nazwa wagi" placeholder="nazwa" value={w.name} disabled={!inv.coordinator} onChange={(e) => set({ name: e.target.value })} />
+              <select aria-label="Jednostka wagi" value={w.unit} disabled={!inv.coordinator} onChange={(e) => set({ unit: e.target.value as Scale['unit'] })}><option value="kg">kg</option><option value="g">g</option></select>
+              <input aria-label="Działka d" placeholder="d" inputMode="decimal" value={w.d} disabled={!inv.coordinator} onChange={(e) => set({ d: e.target.value })} />
+              <input aria-label="Niepewność u" placeholder="u (opcj.)" inputMode="decimal" value={w.u ?? ''} disabled={!inv.coordinator} onChange={(e) => set({ u: e.target.value })} />
+              {inv.coordinator && <button onClick={() => setCfg({ ...cfg, scales: cfg.scales.filter((_, j) => j !== i) })}>Usuń</button>}
+            </div>
+          );
+        })}
+        {inv.coordinator && <button onClick={() => setCfg({ ...cfg, scales: [...cfg.scales, { id: uuid(), name: '', unit: 'kg', d: '' }] })}>Dodaj wagę</button>}
+      </div>
       <div className="field"><span>Typy rolek (średnica piasty d_p — zmierz ją)</span>
         {cfg.reelTypes.map((t, i) => (
           <div className="row3" key={t.id}>

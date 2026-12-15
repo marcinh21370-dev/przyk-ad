@@ -6,7 +6,7 @@ declare const self: ServiceWorkerGlobalScope;
 // NF-1: the whole app (including the ZXing .wasm) is served from the cache after the first visit.
 precacheAndRoute(self.__WB_MANIFEST);
 
-/** True when the app database holds an open session. A missing database means no session. */
+/** True when this device has an open session (imported sessions of other devices do not count). No database: false. */
 function hasOpenSession(): Promise<boolean> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open('spis');
@@ -17,18 +17,21 @@ function hasOpenSession(): Promise<boolean> {
     req.onerror = () => reject(req.error);
     req.onsuccess = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains('sessions')) {
+      if (!db.objectStoreNames.contains('sessions') || !db.objectStoreNames.contains('kv')) {
         db.close();
         return resolve(false);
       }
-      const r = db.transaction('sessions').objectStore('sessions').index('status').count('open');
-      r.onsuccess = () => {
+      const tx = db.transaction(['kv', 'sessions']);
+      const kv = tx.objectStore('kv').get('settings');
+      const open = tx.objectStore('sessions').index('status').getAll('open');
+      tx.oncomplete = () => {
         db.close();
-        resolve(r.result > 0);
+        const dev = (kv.result as { value?: { deviceId?: string } } | undefined)?.value?.deviceId;
+        resolve((open.result as { deviceId: string }[]).some((s) => s.deviceId === dev));
       };
-      r.onerror = () => {
+      tx.onerror = () => {
         db.close();
-        reject(r.error);
+        reject(tx.error);
       };
     };
   });

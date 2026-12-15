@@ -1,25 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Entry, Inventory, Session } from '../types';
-import { db, nowIso } from '../db';
-import { effective, expandedU, sumEntries } from '../core/entries';
-import { pl, unitLabel } from '../core/qty';
-import { exportCsv, exportJson, exportXlsx, localTime, share } from '../data/io';
-import { confirm, go, info, Screen, VirtualList } from './common';
+import { blindSession, db, nowIso } from '../db';
+import { effective, sumEntries, sumText } from '../core/entries';
+import { exportCsv, exportJson, exportXlsx, localTime, markBackup, share } from '../data/io';
+import { confirm, go, info, Screen, useApp, VirtualList } from './common';
 import { checkForUpdate } from './update';
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** LCZ-7 + DAN-4: session summary, exports, closing. */
 export function Summary({ sessionId }: { sessionId: string }) {
+  const app = useApp();
   const [s, setS] = useState<Session | null>(null);
   const [inv, setInv] = useState<Inventory | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [names, setNames] = useState(new Map<string, string>());
   const [last, setLast] = useState('');
+  const [hidden, setHidden] = useState(false);
 
   const load = async () => {
     const session = await db.sessions.get(sessionId);
     if (!session) return go('#/');
+    const blind = await blindSession(session.inventoryId);
+    if (blind && blind.id !== sessionId) return setHidden(true); // LCZ-3
     setS(session);
     setInv((await db.inventories.get(session.inventoryId)) ?? null);
     setEntries(await db.entries.where('sessionId').equals(sessionId).toArray());
@@ -32,13 +35,16 @@ export function Summary({ sessionId }: { sessionId: string }) {
 
   const eff = useMemo(() => effective(entries), [entries]);
   const sums = useMemo(() => sumEntries(eff).sort((a, b) => a.itemKey.localeCompare(b.itemKey) || a.owner.localeCompare(b.owner)), [eff]);
+  if (hidden) return <Screen title="Podsumowanie" back="#/"><div className="banner warn">Ukryte: na tym urządzeniu trwa sesja rundy 2 (na ślepo, LCZ-3).</div></Screen>;
   if (!s || !inv) return <Screen title="Podsumowanie" back="#/">Ładowanie…</Screen>;
   const counts = eff.filter((e) => !e.kind);
   const done = new Set(eff.filter((e) => e.kind === 'loc_done' || e.kind === 'loc_empty').map((e) => e.locationCode));
   const empty = eff.filter((e) => e.kind === 'loc_empty').length;
   const unknown = counts.filter((e) => e.inputs.unknown).length;
   const estimates = counts.filter((e) => e.u !== undefined).length;
-  const open = s.status === 'open';
+  // Sessions imported from other devices are read only here, whatever their status (DAN-5).
+  const own = s.deviceId === app.settings.deviceId;
+  const open = s.status === 'open' && own;
 
   const run = async (kind: 'xlsx' | 'csv' | 'json') => {
     try {
@@ -53,7 +59,9 @@ export function Summary({ sessionId }: { sessionId: string }) {
       } else {
         const { text, sha256, filename } = await exportJson(sessionId);
         await share(text, filename, 'application/json');
+        await markBackup(sessionId, sha256);
         setLast(`${filename} · SHA-256 ${sha256}`);
+        await load();
       }
     } catch (e) {
       await info('Eksport nie powiódł się', (e as Error).message);
@@ -77,7 +85,7 @@ export function Summary({ sessionId }: { sessionId: string }) {
     <Screen title="Podsumowanie sesji" back={open ? `#/count/${sessionId}` : `#/inv/${inv.id}`}>
       <div className="card">
         <b>{inv.name}</b> · runda {s.round} · {s.person} · {s.deviceName}
-        <div className="small muted">Rozpoczęta {localTime(s.createdAt)} · {open ? 'OTWARTA' : `zamknięta ${localTime(s.closedAt!)}`}</div>
+        <div className="small muted">Rozpoczęta {localTime(s.createdAt)} · {s.status === 'open' ? 'OTWARTA' : `zamknięta ${localTime(s.closedAt!)}`}{own ? '' : ` · zaimportowana z urządzenia ${s.deviceName}`}</div>
         <div className="stats" data-testid="stats">
           <div><b>{counts.length}</b><span>wpisów w mocy</span></div>
           <div><b>{entries.length}</b><span>zapisów razem</span></div>
@@ -98,18 +106,16 @@ export function Summary({ sessionId }: { sessionId: string }) {
 
       <div className="row2">
         <button onClick={() => go(`#/entries/${sessionId}`)}>Wszystkie wpisy</button>
-        {open ? <button className="danger" onClick={() => void close()}>Zamknij sesję</button> : <span className="muted small">Sesja zamknięta — tylko odczyt.</span>}
+        <button onClick={() => go(`#/print/${sessionId}`)}>Arkusz do druku</button>
+        {open ? <button className="danger" onClick={() => void close()}>Zamknij sesję</button> : <span className="muted small">{own ? 'Sesja zamknięta — tylko odczyt.' : 'Sesja z innego urządzenia — tylko odczyt.'}</span>}
       </div>
 
       <h2>Sumy ({sums.length})</h2>
       <p className="small muted">Klucz sumy: pozycja, właściciel, jednostka. Szacunki z ± U (U = 2u) nigdy nie są liczbą dokładną.</p>
-      <VirtualList items={sums} height={56} rowKey={(r) => `${r.itemKey}|${r.owner}|${r.unit}`} render={(r) => (
+      <VirtualList items={sums} height={64} rowKey={(r) => `${r.itemKey}|${r.owner}|${r.unit}`} render={(r) => (
         <div className="sum" data-testid="sum-row">
-          <span className="grow"><b className="mono">{r.itemKey}</b> <span className="muted">{names.get(r.itemKey)}</span><br /><span className="small muted">{r.owner} · {r.count} wpis(ów)</span></span>
-          <span className="qty">
-            {pl(r.qty)}{r.estimate ? (r.u == null ? ' ± ?' : ` ± ${expandedU(r.u)}`) : ''} {unitLabel(r.unit)}
-            {r.estimate && <span className="tag warn">{r.u == null ? 'szacunek; u nieokreślona' : 'szacunek'}</span>}
-          </span>
+          <div className="line"><b className="mono">{r.itemKey}</b> <span className="muted">{names.get(r.itemKey)} · {r.owner} · {r.count} wpis(ów)</span></div>
+          <div className="qty">{sumText(r)}</div>
         </div>
       )} />
     </Screen>

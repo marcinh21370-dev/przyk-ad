@@ -100,6 +100,14 @@ export async function closedLocations(sessionId: string): Promise<Map<string, 'l
   return m;
 }
 
+/** This device's own open session. Sessions imported from other devices (DAN-5) keep their status but are never "ours". */
 export async function openSession(): Promise<Session | undefined> {
-  return db.sessions.where('status').equals('open').first();
+  const dev = ((await db.kv.get('settings'))?.value as DeviceSettings | undefined)?.deviceId;
+  return db.sessions.where('status').equals('open').filter((s) => s.deviceId === dev).first();
+}
+
+/** LCZ-3: while a round-2 session of this inventory is open here, the other sessions' data stays hidden (blind). */
+export async function blindSession(inventoryId: string): Promise<Session | undefined> {
+  const s = await openSession();
+  return s?.round === 2 && s.inventoryId === inventoryId ? s : undefined;
 }

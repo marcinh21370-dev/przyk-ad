@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Entry, Session } from '../types';
 import { METHOD_LABEL } from '../types';
-import { commit, db, nowIso, uuid } from '../db';
+import { blindSession, commit, db, nowIso, uuid } from '../db';
 import { entryStatus, qtyText, type EntryStatus } from '../core/entries';
 import { checkQty, isExpression, pl, unitLabel } from '../core/qty';
 import { localTime } from '../data/io';
-import { ask, confirm, go, info, Screen, VirtualList } from './common';
+import { ask, confirm, go, info, Screen, useApp, VirtualList } from './common';
 import { feedback } from './feedback';
 
 const KIND: Record<NonNullable<Entry['kind']>, string> = { void: 'cofnięcie', loc_done: 'lokalizacja zakończona', loc_empty: 'lokalizacja pusta' };
@@ -26,6 +26,7 @@ function CorrectForm({ e, done }: { e: Entry; done: (id: string, v?: string) => 
 
 /** LCZ-4: full history of this session's entries; corrections and undo are new entries. */
 export function Entries({ sessionId }: { sessionId: string }) {
+  const app = useApp();
   const [session, setSession] = useState<Session | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [names, setNames] = useState(new Map<string, string>());
@@ -34,6 +35,8 @@ export function Entries({ sessionId }: { sessionId: string }) {
   const load = async () => {
     const s = await db.sessions.get(sessionId);
     if (!s) return go('#/');
+    const blind = await blindSession(s.inventoryId);
+    if (blind && blind.id !== sessionId) return go('#/'); // LCZ-3: round 2 is blind
     setSession(s);
     const list = await db.entries.where('sessionId').equals(sessionId).toArray();
     setEntries(list.sort((a, b) => b.ts.localeCompare(a.ts)));
@@ -50,7 +53,7 @@ export function Entries({ sessionId }: { sessionId: string }) {
     return f ? entries.filter((e) => [e.locationCode, e.itemKey, e.lot, e.uniqueId, e.rawCode, names.get(e.itemKey)].some((x) => x?.toUpperCase().includes(f))) : entries;
   }, [entries, filter, names]);
   if (!session) return <Screen title="Wpisy" back="#/">Ładowanie…</Screen>;
-  const open = session.status === 'open';
+  const open = session.status === 'open' && session.deviceId === app.settings.deviceId;
 
   const write = async (e: Entry, msg: string) => {
     await commit([e]);

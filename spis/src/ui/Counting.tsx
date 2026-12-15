@@ -4,15 +4,23 @@ import { closedLocations, commit, db, findCounted, inForce, locationRecords, loo
 import { classify, labelFromDi, labelOf, type Label, type Scan } from '../core/scan';
 import { lookupKey } from '../core/gtin';
 import { resolveHits } from '../core/resolve';
-import { checkQty, isExpression, mul, parseDecimal, pl, toDecimal, unitLabel } from '../core/qty';
-import { effective, qtyText } from '../core/entries';
+import { add, checkQty, fmt, isCountable, isExpression, mul, parseDecimal, pl, q, toDecimal, unitLabel, type Q } from '../core/qty';
+import { effective, estimateText, qtyText } from '../core/entries';
+import { cvFromSamples, massU, toKg, weighCount, type WeighResult } from '../core/weigh';
+import { reelCount, reelPattern } from '../core/reel';
+import { needsCheck } from '../core/rng';
+import { exportJson, localTime, markBackup, share } from '../data/io';
 import { feedback, type Fb } from './feedback';
 import { applyKey, ask, cleanExpr, confirm, dialogOpen, go, Keypad, prettyExpr, useApp, useScan, type RawScan } from './common';
 import { Camera } from './Camera';
 import { ScannerCheck } from './ScannerCheck';
 
-type Step = 'wait' | 'resolve' | 'asset' | 'seal' | 'label' | 'method' | 'qty' | 'counter' | 'add' | 'xray' | 'machine';
-type Field = 'qty' | 'u' | 'D' | 'pal' | 'kpp' | 'spk' | 'luz';
+type Step = 'wait' | 'resolve' | 'asset' | 'seal' | 'label' | 'method' | 'qty' | 'counter' | 'add' | 'xray' | 'machine' | 'weight' | 'diameter';
+/** qty, u, D, pal/kpp/spk/luz (KAL-2), ns, m1…mk, mnet (KAL-3). */
+type Field = string;
+
+/** KAL-3 form: a sample from the profile (`reuse`) or a new one of `samples` weighings. */
+interface WeighState { reuse: string | null; samples: number; sampleScale: string; netScale: string; returned: boolean; known: ProfileRecord[]; cv?: ProfileRecord }
 
 interface ItemInfo {
   key: string; name: string; unit: string; owner: string; kind: 'qty' | 'unique';
@@ -27,6 +35,11 @@ interface Pending {
   uniqueId?: string; corrects?: string; reason?: string; localName?: string; localUnit?: string;
   /** Explicit answers (seal, method, counter); typed values count via `init`. */
   dirty: boolean; init?: Partial<Record<Field, string>>;
+  /** SKN-7: number of the seeded draw that asked for confirmation by another method (round 2). */
+  skn7?: number;
+  w?: WeighState;
+  /** KAL-4 calibration points usable by this session (LCZ-3). */
+  reelPts?: ProfileRecord[];
 }
 
 const isDirty = (p: Pending | null) =>
@@ -61,7 +74,7 @@ export async function findLocation(inv: Inventory, text: string): Promise<Loc | 
   return null;
 }
 
-export function Counting({ sessionId }: { sessionId: string }) {
+export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean }) {
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
@@ -106,6 +119,22 @@ export function Counting({ sessionId }: { sessionId: string }) {
     if (!it) throw new Error(`Indeks ${key} nie istnieje w kartotece`);
     return itemFrom(it);
   }
+  /**
+   * Profile records this session may use: round 1 — the inventory's round-1 history; round 2 — only its own
+   * (LCZ-3, AK-20). Records whose source entry was undone or replaced are left out.
+   */
+  async function usableProfile(itemKey: string, kinds: ProfileRecord['kind'][], mpn?: string) {
+    const s = st();
+    const recs = await db.profile.where('inventoryId').equals(s.inv.id).filter((r) =>
+      kinds.includes(r.kind) && (s.session.round === 2 ? r.sessionId === s.session.id : r.round === 1)
+      && (r.kind === 'reel_point' && mpn && r.mpn ? r.mpn === mpn : r.itemKey === itemKey)).toArray();
+    const ok: ProfileRecord[] = [];
+    for (const r of recs) {
+      const src = r.sourceEntryId ? await db.entries.get(r.sourceEntryId) : undefined;
+      if (!src || (await inForce(src))) ok.push(r);
+    }
+    return ok.sort((a, b) => a.ts.localeCompare(b.ts));
+  }
   const isAsset = (code: string) => {
     const pre = st().inv.config.assetPrefix.trim().toUpperCase();
     return !!pre && code.startsWith(pre);
@@ -116,7 +145,8 @@ export function Counting({ sessionId }: { sessionId: string }) {
     run(async () => {
       const session = await db.sessions.get(sessionId);
       if (!session) return go('#/');
-      if (session.status !== 'open') return go(`#/summary/${sessionId}`);
+      // Closed, or imported from another device (DAN-5): read only.
+      if (session.status !== 'open' || session.deviceId !== appRef.current.settings.deviceId) return go(`#/summary/${sessionId}`);
       const inv = (await db.inventories.get(session.inventoryId))!;
       const loc = session.currentLocation ? await findLocation(inv, session.currentLocation) : null;
       S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, lastTs: null, camera: false, names: new Map(), asking: false };
@@ -279,6 +309,11 @@ export function Counting({ sessionId }: { sessionId: string }) {
       p.step = 'asset';
       return say('info', 'Środek trwały: stan (opcjonalnie) i Zapisz');
     }
+    if (rtg) {
+      p.step = 'xray';
+      p.field = 'qty';
+      return say('info', 'Licznik RTG: wpisz wynik albo zeskanuj wydruk licznika');
+    }
     if (s.session.mode === 'a') {
       // LCZ-2 (a): every scan adds the alias factor; a label quantity is kept in inputs only.
       if (p.scan.source === 'camera') {
@@ -360,6 +395,145 @@ export function Counting({ sessionId }: { sessionId: string }) {
     await record(e, `Zapisano: ${it.key} ${qtyText(e)}`, patch, o.profile?.(e.id));
   }
 
+  /** XR-3/KAL-4: D measured on a reel of known count (sealed label or X-ray) is saved as a calibration point. */
+  function pointFrom(p: Pending, N: string): { error?: string; inputs?: Record<string, unknown>; profile?: (id: string) => ProfileRecord[] } {
+    if (!p.vals.D) return {};
+    const s = st();
+    const d = checkQty(p.vals.D, 'mm', false);
+    const rt = s.inv.config.reelTypes.find((t) => t.id === p.reelTypeId);
+    if (d.error) return { error: `Średnica D: ${d.error}` };
+    if (!rt) return { error: 'Wybierz typ rolki dla pomiaru D' };
+    if (Number(d.value) <= Number(rt.hub)) return { error: `D musi być większa od piasty (${pl(rt.hub)} mm)` };
+    return {
+      inputs: { D: d.value, reelTypeId: rt.id },
+      profile: (id) => [{ id: uuid(), inventoryId: s.inv.id, itemKey: p.item!.key, mpn: p.label.mpn, kind: 'reel_point', value: { N, D: d.value!, reelTypeId: rt.id, hub: rt.hub }, sessionId: s.session.id, round: s.session.round, sourceEntryId: id, ts: nowIso() }],
+    };
+  }
+
+  interface Weighed {
+    error?: string; r?: WeighResult; ns?: number; ms?: Q; us?: number; k?: number; nsEach?: number; masses?: string[]; mnet?: string;
+    sampleRes?: boolean; netRes?: boolean; cv?: number | null; cvK?: number; cvSrc?: string; known?: string; newCv?: Record<string, number>;
+  }
+  /** KAL-3 from the form: sample from the profile or new weighings (pooled), CV from the profile, else from ≥ 3 samples. */
+  function weighOf(p: Pending): Weighed {
+    const s = st(), w = p.w!, scale = (id: string) => s.inv.config.scales.find((x) => x.id === id);
+    const mass = (v: string | undefined, unit: 'kg' | 'g', what: string): Q | string => {
+      const c = checkQty(v ?? '', 'kg', false);
+      if (c.error) return `${what}: ${c.error}`;
+      const m = toKg(c.value!, unit);
+      return m.n > 0n ? m : `${what}: musi być większa od 0`;
+    };
+    const known = w.reuse ? w.known.find((r) => r.id === w.reuse) : undefined;
+    const o: Weighed = { known: known?.id };
+    if (known) {
+      Object.assign(o, { ns: Number(known.value.ns), ms: parseDecimal(String(known.value.ms)), us: Number(known.value.us), k: Number(known.value.k), sampleRes: !!Number(known.value.uRes) });
+    } else {
+      const sc = scale(w.sampleScale);
+      if (!sc) return { error: 'Wybierz wagę próbki' };
+      const c = checkQty(p.vals.ns ?? '', 'szt');
+      if (c.error || c.value === '0') return { error: `Sztuk w próbce: ${c.error ?? 'musi być więcej niż 0'}` };
+      const ms: Q[] = [];
+      for (let i = 1; i <= w.samples; i++) {
+        const m = mass(p.vals[`m${i}`], sc.unit, `Masa próbki ${i}`);
+        if (typeof m === 'string') return { error: m };
+        ms.push(m);
+      }
+      const mu = massU(sc);
+      Object.assign(o, { nsEach: Number(c.value), k: ms.length, ns: Number(c.value) * ms.length, ms: ms.reduce(add, q(0n)), us: Math.sqrt(ms.length) * mu.u, sampleRes: mu.res, masses: ms.map((m) => toDecimal(m)!) });
+    }
+    const net = scale(w.netScale);
+    if (!net) return { error: 'Wybierz wagę całości' };
+    const mnet = mass(p.vals.mnet, net.unit, 'Masa całości');
+    if (typeof mnet === 'string') return { error: mnet };
+    if (w.cv) Object.assign(o, { cv: Number(w.cv.value.cv), cvK: Number(w.cv.value.k), cvSrc: 'z profilu' });
+    else if (!known && o.k! >= 3) {
+      const cv = cvFromSamples(o.nsEach!, o.masses!.map(Number));
+      Object.assign(o, { cv, cvK: o.k, cvSrc: 'z próbek', newCv: { cv, k: o.k!, ns: o.nsEach! } });
+    } else Object.assign(o, { cv: null, cvSrc: 'brak' });
+    const un = massU(net);
+    o.netRes = un.res;
+    o.mnet = toDecimal(mnet)!;
+    o.r = weighCount({ ns: o.ns!, ms: o.ms!, us: o.us!, mnet, unet: un.u, cv: o.cv ?? null, cvK: o.cvK, returned: w.returned });
+    return o;
+  }
+
+  /** KAL-4 from the form: calibration points of the same 1P/MPN and reel type usable by this session. */
+  function reelOf(p: Pending) {
+    const s = st(), rt = s.inv.config.reelTypes.find((t) => t.id === p.reelTypeId);
+    const uD = Number((s.inv.config.uD || '1').replace(',', '.'));
+    if (!rt) return { error: 'Wybierz typ rolki', uD };
+    const pts = (p.reelPts ?? []).filter((r) => r.value.reelTypeId === rt.id).map((r) => ({ id: r.id, N: Number(r.value.N), D: Number(r.value.D), hub: Number(r.value.hub) }));
+    const pat = reelPattern(pts, uD);
+    if (!pat) return { error: `Brak punktu kalibracji dla ${p.label.mpn ?? p.item!.key} i typu ${rt.name}. Zmierz D rolki z fabryczną plombą (Tak → D) albo policz licznikiem RTG.`, uD };
+    const d = checkQty(p.vals.D ?? '', 'mm', false);
+    if (d.error) return { error: `Średnica D: ${d.error}`, pat, uD };
+    if (Number(d.value) <= Number(rt.hub)) return { error: `D musi być większa od piasty (${pl(rt.hub)} mm)`, pat, uD };
+    return { pat, rt, uD, D: d.value!, ids: pts.map((x) => x.id), r: reelCount(pat, Number(d.value), Number(rt.hub), uD) };
+  }
+
+  async function startWeight(p: Pending) {
+    const s = st(), scales = s.inv.config.scales;
+    if (!scales.length) return say('error', 'Brak wag w ustawieniach spisu (koordynator: Ustawienia spisu → Wagi)');
+    const recs = await usableProfile(p.item!.key, ['unit_mass', 'cv']);
+    const known = recs.filter((r) => r.kind === 'unit_mass');
+    const reuse = known.at(-1)?.id ?? null;
+    p.w = { reuse, samples: 1, sampleScale: scales[0].id, netScale: scales[0].id, returned: true, known, cv: recs.filter((r) => r.kind === 'cv').at(-1) };
+    p.step = 'weight';
+    p.dirty = true;
+    p.field = reuse ? 'mnet' : 'ns';
+    say('info', reuse ? 'Zważ całość (próbka z profilu tej pozycji)' : 'Próbka: liczba sztuk i masa, potem całość');
+  }
+
+  async function startDiameter(p: Pending) {
+    const s = st(), types = s.inv.config.reelTypes;
+    if (!types.length) return say('error', 'Brak typów rolek w ustawieniach spisu');
+    p.reelPts = await usableProfile(p.item!.key, ['reel_point'], p.label.mpn);
+    p.reelTypeId ??= types.length === 1 ? types[0].id : undefined;
+    p.step = 'diameter';
+    p.dirty = true;
+    p.field = 'D';
+    say('info', 'Zmierz średnicę nawoju D');
+  }
+
+  /** P3 „Tak”. SKN-7: in round 2 about 10 % of these choices need another method (seeded draw, reproducible). */
+  async function sealYes(p: Pending) {
+    const s = st();
+    p.dirty = true;
+    if (s.session.round === 2) {
+      const k = s.session.labelChoices ?? 0;
+      await db.sessions.update(s.session.id, { labelChoices: k + 1 });
+      s.session.labelChoices = k + 1;
+      if (needsCheck(s.session.seed, k)) {
+        p.skn7 = k;
+        p.step = 'method';
+        feedback('warn');
+        return say('warn', 'Kontrola losowa (SKN-7): potwierdź ilość licznikiem RTG albo wagą');
+      }
+    }
+    p.step = 'label';
+    p.field = 'D';
+    say('info', `Ilość z etykiety: ${fmt(labelBase(p))} ${unitLabel(p.localUnit ?? p.item!.unit)} — Zapisz`);
+  }
+
+  /** DAN-6: full copy (JSON) leaves the device. */
+  async function backup() {
+    const s = st();
+    const { text, sha256, filename } = await exportJson(s.session.id);
+    await share(text, filename, 'application/json');
+    await markBackup(s.session.id, sha256);
+    s.session.lastBackup = (await db.sessions.get(s.session.id))!.lastBackup;
+    say('ok', `Kopia: ${filename}`);
+  }
+
+  async function showList2() {
+    const s = st(), list = s.inv.round2Locations ?? [];
+    const names = new Map((await db.locations.where('inventoryId').equals(s.inv.id).toArray()).map((l) => [l.code, l.name]));
+    await ask({
+      title: `Do przeliczenia: ${list.length} lokalizacji`,
+      text: <ul className="list2">{list.map((c) => <li key={c}><b>{c}</b> {names.get(c)} {s.closed.get(c) === 'loc_empty' ? '— pusta' : s.closed.get(c) ? '— zakończona' : ''}</li>)}</ul>,
+    });
+  }
+
   const labelBase = (p: Pending) => {
     const v = p.label.qty!.value;
     return p.label.qty!.src === '37' ? toDecimal(mul(parseDecimal(v), parseDecimal(p.factor)))! : v; // D6
@@ -371,7 +545,41 @@ export function Counting({ sessionId }: { sessionId: string }) {
     const unit = p.localUnit ?? p.item.unit;
     switch (p.step) {
       case 'asset': return saveCount(p, { qty: '1', method: 'scan_each' });
-      case 'label': return saveCount(p, { qty: labelBase(p), method: 'label_full' });
+      case 'label': {
+        const pt = pointFrom(p, labelBase(p));
+        if (pt.error) return say('error', pt.error);
+        return saveCount(p, { qty: labelBase(p), method: 'label_full', inputs: pt.inputs, profile: pt.profile });
+      }
+      case 'weight': {
+        const x = weighOf(p);
+        if (x.error || !x.r) return say('error', x.error ?? 'Uzupełnij ważenie');
+        const sampleId = x.known ?? uuid(), cvId = x.newCv ? uuid() : p.w!.cv?.id;
+        const base = { inventoryId: s.inv.id, itemKey: p.item.key, mpn: p.label.mpn, sessionId: s.session.id, round: s.session.round, ts: nowIso() };
+        await saveCount(p, {
+          qty: String(x.r.n), method: 'weight', u: x.r.u,
+          inputs: {
+            weight: clean({ ns: x.ns, ms: toDecimal(x.ms!), us: x.us, k: x.k, nsEach: x.nsEach, masses: x.masses, sampleScale: x.known ? undefined : p.w!.sampleScale, mnet: x.mnet, netScale: p.w!.netScale, returned: p.w!.returned, cv: x.cv, cvK: x.cvK, cvSrc: x.cvSrc, nRaw: x.r.nRaw }),
+            uc: { ind: x.r.ind, sh: { [`sample:${sampleId}`]: x.r.sh } }, uNote: x.r.note, uRes: x.sampleRes || x.netRes || undefined,
+            profileIds: [sampleId, cvId].filter(Boolean), skn7: p.skn7,
+          },
+          profile: (id) => [
+            ...(x.known ? [] : [{ ...base, id: sampleId, kind: 'unit_mass' as const, value: { ns: x.ns!, ms: toDecimal(x.ms!)!, us: x.us!, k: x.k!, uRes: x.sampleRes ? 1 : 0, scaleId: p.w!.sampleScale }, sourceEntryId: id }]),
+            ...(x.newCv ? [{ ...base, id: cvId!, kind: 'cv' as const, value: x.newCv, sourceEntryId: id }] : []),
+          ],
+        });
+        return skn7Compare(p, String(x.r.n));
+      }
+      case 'diameter': {
+        const x = reelOf(p);
+        if (x.error || !x.r) return say('error', x.error ?? 'Zmierz D');
+        return saveCount(p, {
+          qty: String(x.r.n), method: 'reel_calc', u: x.r.u,
+          inputs: {
+            reel: { D: x.D, reelTypeId: x.rt!.id, hub: x.rt!.hub, a: x.pat!.a, points: x.pat!.m, ra: x.pat!.ra, rw: x.pat!.rw, uD: x.uD, nRaw: x.r.N.toFixed(2) },
+            uc: { ind: x.r.ind, sh: { [x.pat!.key]: x.r.sh } }, uNote: x.r.note, profileIds: x.ids,
+          },
+        });
+      }
       case 'add': return saveCount(p, { qty: p.factor, method: 'scan_each' });
       case 'counter':
         if (p.counter <= 0) return say('error', 'Licznik = 0 — policz albo anuluj');
@@ -395,20 +603,20 @@ export function Counting({ sessionId }: { sessionId: string }) {
         // XR-3: X-ray counter; exact unless δ is set (u = N·δ/√3)
         const delta = s.inv.config.xrayDelta;
         const u = delta ? (Number(r.value) * Number(delta)) / Math.sqrt(3) : undefined;
-        let profile: ((id: string) => ProfileRecord[]) | undefined;
-        if (p.vals.D) {
-          const d = checkQty(p.vals.D, 'mm', false);
-          const rt = s.inv.config.reelTypes.find((t) => t.id === p.reelTypeId);
-          if (d.error) return say('error', `Średnica D: ${d.error}`);
-          if (!rt) return say('error', 'Wybierz typ rolki dla pomiaru D');
-          if (Number(d.value) <= Number(rt.hub)) return say('error', `D musi być większa od piasty (${pl(rt.hub)} mm)`);
-          profile = (id) => [{ id: uuid(), inventoryId: s.inv.id, itemKey: p.item!.key, mpn: p.label.mpn, kind: 'reel_point', value: { N: r.value!, D: d.value!, reelTypeId: rt.id, hub: rt.hub }, sessionId: s.session.id, round: s.session.round, sourceEntryId: id, ts: nowIso() }];
-        }
-        return saveCount(p, { qty: r.value!, method: 'xray_counter', u, inputs: { ...inputs, ...(delta && { delta }), ...(p.vals.D && { D: p.vals.D, reelTypeId: p.reelTypeId }) }, profile });
+        const pt = pointFrom(p, r.value!);
+        if (pt.error) return say('error', pt.error);
+        await saveCount(p, { qty: r.value!, method: 'xray_counter', u, inputs: { ...inputs, ...(delta && { delta }), ...pt.inputs, skn7: p.skn7 }, profile: pt.profile });
+        return skn7Compare(p, r.value!);
       }
       default:
         return say('error', 'Najpierw odpowiedz na pytanie powyżej');
     }
+  }
+
+  /** SKN-7: the confirming measurement is what counts; a mismatch with the label is pointed out. */
+  function skn7Compare(p: Pending, measured: string) {
+    if (p.skn7 === undefined || !p.label.qty || measured === labelBase(p)) return;
+    say('warn', `Kontrola losowa: zmierzono ${fmt(measured)}, etykieta ${fmt(labelBase(p))}. Zapisano wynik pomiaru.`);
   }
 
   // ---------- locations ----------
@@ -416,6 +624,11 @@ export function Counting({ sessionId }: { sessionId: string }) {
     const s = st();
     if (isDirty(s.pending)) return say('error', 'Zapisz albo anuluj bieżący wpis');
     s.pending = null;
+    const list = s.session.round === 2 ? s.inv.round2Locations ?? [] : [];
+    if (list.length && !list.includes(L.code)) {
+      feedback('warn');
+      if (!(await confirm(`${L.code} spoza listy rundy 2`, 'Tej lokalizacji nie ma na liście do przeliczenia. Liczyć ją mimo to?', 'Licz mimo to'))) return say('info', 'Lokalizacja bez zmian');
+    }
     const status = s.closed.get(L.code);
     // ZAŁOŻENIE: ponowny skan zakończonej lokalizacji pyta: Dolicz / Przelicz od nowa / Anuluj (spec mówi tylko o przeliczeniu).
     if (status) {
@@ -552,6 +765,7 @@ export function Counting({ sessionId }: { sessionId: string }) {
   // P5: after 10 min without an entry ask whether we are still in the same place.
   useEffect(() => {
     const t = setInterval(() => {
+      bump(); // DAN-6 reminder depends on the clock
       const s = S.current;
       if (!s?.loc || s.asking || dialogOpen()) return;
       const since = Math.max(+new Date(s.lastTs ?? 0), +new Date(s.session.locationSince ?? 0));
@@ -616,7 +830,14 @@ export function Counting({ sessionId }: { sessionId: string }) {
   const onKey = (k: string) => p && edit(p.field)(applyKey(p.vals[p.field] ?? '', k));
   const unit = p?.item ? p.localUnit ?? p.item.unit : 'szt';
   const preview = p && ['qty', 'xray', 'machine'].includes(p.step) && p.vals.qty ? checkQty(p.vals.qty, unit) : null;
-  const canSave = !!p?.item && ['asset', 'label', 'add', 'counter', 'qty', 'xray', 'machine'].includes(p.step);
+  const canSave = !!p?.item && ['asset', 'label', 'add', 'counter', 'qty', 'xray', 'machine', 'weight', 'diameter'].includes(p.step);
+  const list2 = s.session.round === 2 ? s.inv.round2Locations ?? [] : [];
+  const lb = s.session.lastBackup;
+  // DAN-6: a copy off the device every 30 min or 200 records
+  const remind = s.total > (lb?.total ?? 0) && (Date.now() - +new Date(lb?.ts ?? s.session.createdAt) >= 30 * 60_000 || s.total - (lb?.total ?? 0) >= 200);
+  const scales = s.inv.config.scales;
+  const scaleOpts = scales.map((x) => <option key={x.id} value={x.id}>{x.name} (d = {pl(x.d)} {x.unit}{x.u ? `, u = ${pl(x.u)}` : ''})</option>);
+  const scaleUnit = (id?: string) => scales.find((x) => x.id === id)?.unit ?? 'kg';
   const field = (f: Field, label: string, testid?: string) => (
     <label className={`field qty-field ${p?.field === f ? 'active' : ''}`} onClick={() => { if (p) { p.field = f; bump(); } }}>
       <span>{label}</span>
@@ -625,6 +846,69 @@ export function Counting({ sessionId }: { sessionId: string }) {
     </label>
   );
 
+  function reelFields(p: Pending, label: string) {
+    return (
+      <div className="row2">
+        {field('D', label, 'D')}
+        <label className="field"><span>Typ rolki</span>
+          <select value={p.reelTypeId ?? ''} data-testid="reel-type" onChange={(e) => { p.reelTypeId = e.target.value || undefined; bump(); }}>
+            <option value="">—</option>
+            {s!.inv.config.reelTypes.map((t) => <option key={t.id} value={t.id}>{t.name} (piasta {pl(t.hub)} mm)</option>)}
+          </select>
+        </label>
+      </div>
+    );
+  }
+
+  // Plain functions, not components: a component defined in render would remount (and lose focus) on every keystroke.
+  function weightForm() {
+    const w = p!.w!, x = weighOf(p!);
+    const set = (o: Partial<WeighState>) => { Object.assign(w, o); bump(); };
+    return (
+      <>
+        {w.known.length > 0 && (
+          <label className="field"><span>Próbka</span>
+            <select value={w.reuse ?? ''} data-testid="sample" onChange={(e) => { set({ reuse: e.target.value || null }); p!.field = e.target.value ? 'mnet' : 'ns'; }}>
+              {w.known.map((r) => <option key={r.id} value={r.id}>Z profilu: {String(r.value.ns)} szt. = {fmt(String(r.value.ms))} kg ({localTime(r.ts)})</option>)}
+              <option value="">Nowa próbka</option>
+            </select>
+          </label>
+        )}
+        {!w.reuse && (
+          <>
+            <div className="row2">
+              {field('ns', 'Sztuk w próbce n_s', 'ns')}
+              <label className="field"><span>Waga próbki</span><select value={w.sampleScale} data-testid="sample-scale" onChange={(e) => set({ sampleScale: e.target.value })}>{scaleOpts}</select></label>
+            </div>
+            <div className="row3">{Array.from({ length: w.samples }, (_, i) => <span key={i}>{field(`m${i + 1}`, `Masa próbki ${i + 1} [${scaleUnit(w.sampleScale)}]`, `m${i + 1}`)}</span>)}</div>
+            <button className="link" onClick={() => { set({ samples: w.samples + 1 }); p!.field = `m${w.samples}`; }}>+ kolejna próbka po {p!.vals.ns || 'n_s'} szt. (rozrzut mas, CV)</button>
+          </>
+        )}
+        <div className="row2">
+          {field('mnet', `Masa netto całości [${scaleUnit(w.netScale)}]`, 'mnet')}
+          <label className="field"><span>Waga całości</span><select value={w.netScale} data-testid="net-scale" onChange={(e) => set({ netScale: e.target.value })}>{scaleOpts}</select></label>
+        </div>
+        <label className="check-inline"><input type="checkbox" checked={w.returned} onChange={(e) => set({ returned: e.target.checked })} /> Próbka odsypana z powrotem (jest w masie całości)</label>
+        <div className={`preview ${x.error ? 'err' : ''}`} data-testid="weigh-result">{x.error ?? `= ${estimateText(String(x.r!.n), unit, x.r!.u, x.r!.note ? [x.r!.note] : [])}`}</div>
+        {!x.error && <div className="small muted">CV {x.cvSrc}{x.cv != null ? `: ${(x.cv * 100).toFixed(2).replace('.', ',')}% (${x.cvK} próbek)` : ''} · przed zaokrągleniem {x.r!.nRaw.replace('.', ',')}{x.sampleRes || x.netRes ? ' · u masy z rozdzielczości wagi' : ''}</div>}
+        <Keypad onKey={onKey} />
+      </>
+    );
+  }
+
+  function diameterForm() {
+    const x = reelOf(p!);
+    return (
+      <>
+        {reelFields(p!, 'Średnica nawoju D [mm]')}
+        <div className={`preview ${x.error ? 'err' : ''}`} data-testid="reel-result">{x.error ?? `= ${estimateText(String(x.r!.n), unit, x.r!.u, x.r!.note ? [x.r!.note] : [])}`}</div>
+        {x.pat && <div className="small muted">a = {x.pat.a.toFixed(6).replace('.', ',')} szt./mm² z {x.pat.m} punktu(ów) kalibracji · u_D = {pl(String(x.uD))} mm</div>}
+        {x.r?.almostEmpty && <div className="banner warn">prawie pusta: policz licznikiem RTG albo ręcznie</div>}
+        <Keypad onKey={onKey} />
+      </>
+    );
+  }
+
   return (
     <div className="count">
       <div className="top">
@@ -632,7 +916,7 @@ export function Counting({ sessionId }: { sessionId: string }) {
         <button className="back" aria-label="Wstecz" onClick={() => go(`#/inv/${s.inv.id}`)}>‹</button>
         <div className="grow">
           <div className="small muted">{s.inv.name} · runda {s.session.round} · {s.session.person}</div>
-          <div className="small" data-testid="progress">{s.total} zapisów · {listSize ? `${s.closed.size} z ${listSize} lokalizacji zakończonych` : `zakończone lokalizacje: ${s.closed.size}`}</div>
+          <div className="small" data-testid="progress">{s.total} zapisów · {list2.length ? `${list2.filter((c) => s.closed.has(c)).length} z ${list2.length} lokalizacji do przeliczenia` : listSize ? `${s.closed.size} z ${listSize} lokalizacji zakończonych` : `zakończone lokalizacje: ${s.closed.size}`}</div>
         </div>
         <button className="plain" onClick={() => run(menu)}>Menu</button>
       </header>
@@ -641,8 +925,11 @@ export function Counting({ sessionId }: { sessionId: string }) {
         <div className="small muted">LOKALIZACJA</div>
         <div className="loc-code" data-testid="location">{s.loc ? s.loc.code : 'Zeskanuj lokalizację'}</div>
         {s.loc && (s.loc.name || s.loc.unlisted) && <div className="small">{s.loc.name}{s.loc.unlisted ? ' (spoza listy)' : ''}</div>}
+        {list2.length > 0 && <button className="link" onClick={() => run(showList2)}>Lista do przeliczenia (runda 2)</button>}
       </section>
       </div>
+      {rtg && <div className="banner">Tryb licznika RTG (XR-3): każda pozycja od razu do wyniku licznika. <button className="link" onClick={() => go(`#/count/${s.session.id}`)}>Zwykłe liczenie</button></div>}
+      {remind && <div className="banner warn" data-testid="backup">Zrób kopię poza telefonem (ostatnia: {lb ? localTime(lb.ts) : 'brak'}). <button className="link" onClick={() => run(backup)}>Eksportuj JSON</button></div>}
       {!p && <div className="row4">
         <button disabled={!s.loc || !s.locCounts || recountHere} onClick={() => run(() => finishLocation('loc_done'))}>Zakończ lokalizację</button>
         <button disabled={!s.loc || (s.locCounts > 0 && !recountHere)} onClick={() => run(() => finishLocation('loc_empty'))}>Pusta</button>
@@ -652,7 +939,7 @@ export function Counting({ sessionId }: { sessionId: string }) {
       {s.session.recount && (
         <div className="banner warn">Przeliczanie {s.session.recount.locationCode}: pierwszy zapis zastąpi {s.session.recount.ids.length} poprzednich. <button className="link" onClick={() => run(cancelRecount)}>Anuluj przeliczanie</button></div>
       )}
-      {!p && <div className="modes" role="radiogroup" aria-label="Tryb liczenia">
+      {!p && !rtg && <div className="modes" role="radiogroup" aria-label="Tryb liczenia">
         {([['a', 'Skan = +1'], ['b', 'Skan → ilość'], ['c', 'Licznik']] as const).map(([m, l]) => (
           <button key={m} role="radio" aria-checked={s.session.mode === m} className={s.session.mode === m ? 'on' : ''} onClick={() => run(() => setMode(m))}>{l}</button>
         ))}
@@ -700,24 +987,33 @@ export function Counting({ sessionId }: { sessionId: string }) {
               <div className="q">Fabryczna plomba nienaruszona?</div>
               <div className="row2">
                 <button className="big" onClick={() => { p.step = 'method'; p.dirty = true; say('info', 'Wybierz sposób liczenia'); bump(); }}>Nie</button>
-                <button className="big primary" onClick={() => { p.step = 'label'; p.dirty = true; say('info', `Ilość z etykiety: ${pl(labelBase(p))} ${unitLabel(unit)} — Zapisz`); bump(); }}>Tak</button>
+                <button className="big primary" onClick={() => run(() => sealYes(p))}>Tak</button>
               </div>
             </div>
           )}
-          {p.step === 'label' && <div className="big-qty" data-testid="label-qty">{pl(labelBase(p))} {unitLabel(unit)} <span className="small muted">z etykiety (plomba)</span></div>}
+          {p.step === 'label' && (
+            <>
+              <div className="big-qty" data-testid="label-qty">{fmt(labelBase(p))} {unitLabel(unit)} <span className="small muted">z etykiety (plomba)</span></div>
+              {s.inv.config.reelTypes.length > 0 && <>{reelFields(p, 'D [mm] — opcjonalnie, punkt kalibracji średnicy')}<Keypad onKey={onKey} /></>}
+            </>
+          )}
           {p.step === 'method' && (
             <div className="choices">
+              {p.skn7 !== undefined && <div className="banner warn" data-testid="skn7">Kontrola losowa (SKN-7): ilość z etykiety ({fmt(labelBase(p))}) potwierdź licznikiem RTG albo wagą.</div>}
               <div className="row2">
                 <button className="big" onClick={() => { p.step = 'xray'; p.field = 'qty'; bump(); }}>Licznik RTG</button>
-                <button className="big" disabled title="Etap 2 (KAL-4)">Średnica (etap 2)</button>
+                <button className="big" disabled={p.skn7 !== undefined} onClick={() => run(() => startDiameter(p))}>Średnica</button>
               </div>
-              <div className="row2">
-                <button onClick={() => { p.step = 'machine'; p.field = 'qty'; bump(); }}>Odczyt z maszyny</button>
-                <button onClick={() => { p.step = 'qty'; p.field = 'qty'; bump(); }}>Ręcznie</button>
+              <div className="row3">
+                <button disabled={!isCountable(unit)} onClick={() => run(() => startWeight(p))}>Waga</button>
+                <button disabled={p.skn7 !== undefined} onClick={() => { p.step = 'machine'; p.field = 'qty'; bump(); }}>Odczyt z maszyny</button>
+                <button disabled={p.skn7 !== undefined} onClick={() => { p.step = 'qty'; p.field = 'qty'; bump(); }}>Ręcznie</button>
               </div>
               <div className="small warn-text">Rolka w worku MBB: wyłącznie licznik RTG przez worek. Nie otwieraj worka do pomiaru (J-STD-033).</div>
             </div>
           )}
+          {p.step === 'weight' && p.w && weightForm()}
+          {p.step === 'diameter' && diameterForm()}
           {p.step === 'counter' && (
             <div className="counter">
               <div className="big-qty" data-testid="counter">{p.counter} {unitLabel(unit)}</div>
@@ -734,7 +1030,10 @@ export function Counting({ sessionId }: { sessionId: string }) {
               {field('qty', p.step === 'xray' ? 'Wynik licznika RTG' : p.step === 'machine' ? 'Odczyt z maszyny' : 'Ilość', 'qty')}
               {preview && <div className={`preview ${preview.error ? 'err' : ''}`}>{preview.error ?? `= ${pl(preview.value!)} ${unitLabel(unit)}`}</div>}
               {p.step === 'qty' && (
-                <button className="link" onClick={() => { p.pack = !p.pack; if (p.pack) { p.vals.spk ??= p.factor !== '1' ? p.factor : ''; p.field = 'pal'; } else p.field = 'qty'; bump(); }}>{p.pack ? 'Ukryj opakowania' : 'Opakowania (palety × kartony × sztuki + luzem)'}</button>
+                <div className="row2">
+                  {isCountable(unit) && <button onClick={() => run(() => startWeight(p))}>Waga</button>}
+                  <button className="link" onClick={() => { p.pack = !p.pack; if (p.pack) { p.vals.spk ??= p.factor !== '1' ? p.factor : ''; p.field = 'pal'; } else p.field = 'qty'; bump(); }}>{p.pack ? 'Ukryj opakowania' : 'Opakowania (palety × kartony × szt. + luzem)'}</button>
+                </div>
               )}
               {p.step === 'qty' && p.pack && (
                 <div className="row4 pack">{field('pal', 'Palety')}{field('kpp', 'Kart./pal.')}{field('spk', 'Szt./kart.')}{field('luz', 'Luzem')}</div>
@@ -745,17 +1044,7 @@ export function Counting({ sessionId }: { sessionId: string }) {
                   <label className="check-inline"><input type="checkbox" checked={!!p.uUndet} onChange={(e) => { p.uUndet = e.target.checked; p.field = 'qty'; bump(); }} /> u nieokreślona</label>
                 </div>
               )}
-              {p.step === 'xray' && s.inv.config.reelTypes.length > 0 && (
-                <div className="row2">
-                  {field('D', 'Średnica D [mm] (opcj.)')}
-                  <label className="field"><span>Typ rolki</span>
-                    <select value={p.reelTypeId ?? ''} onChange={(e) => { p.reelTypeId = e.target.value || undefined; bump(); }}>
-                      <option value="">—</option>
-                      {s.inv.config.reelTypes.map((t) => <option key={t.id} value={t.id}>{t.name} (piasta {pl(t.hub)} mm)</option>)}
-                    </select>
-                  </label>
-                </div>
-              )}
+              {p.step === 'xray' && s.inv.config.reelTypes.length > 0 && reelFields(p, 'D [mm] — opcjonalnie, punkt kalibracji')}
               <Keypad onKey={onKey} />
             </>
           )}

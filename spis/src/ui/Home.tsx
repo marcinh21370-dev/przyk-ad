@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Inventory, Session } from '../types';
 import { db, nowIso, openSession, uuid } from '../db';
-import { importPackage } from '../data/io';
+import { importPackage, importSessions } from '../data/io';
 import { decodeText } from '../core/csv';
 import { go, info, Screen, useApp } from './common';
 import { applyUpdate, useUpdateReady } from './update';
@@ -23,7 +23,7 @@ export function IosInstall() {
 const emptyInv = { name: '', area: '', cutoff: '', team: '', responsible: '' };
 
 export function Home() {
-  const { persisted } = useApp();
+  const { persisted, settings } = useApp();
   const [invs, setInvs] = useState<Inventory[]>([]);
   const [open, setOpen] = useState<{ s: Session; inv?: Inventory } | null>(null);
   const [form, setForm] = useState<typeof emptyInv | null>(null);
@@ -57,6 +57,22 @@ export function Home() {
     } catch (e) {
       await info('Nie wczytano pakietu', (e as Error).message);
     }
+  };
+
+  const importJson = async (files: FileList | null) => {
+    let last: string | undefined;
+    const lines: string[] = [];
+    for (const f of [...(files ?? [])]) {
+      try {
+        const r = await importSessions(decodeText(await f.arrayBuffer()), settings.deviceId);
+        last = r.inventory.id;
+        lines.push(`${f.name}: ${r.created ? `nowy spis „${r.inventory.name}” (bez kartoteki — wczytaj pakiet), ` : ''}sesje ${r.sessions}, nowe wpisy ${r.entries}, już były ${r.known}`);
+      } catch (e) {
+        lines.push(`${f.name}: ${(e as Error).message}`);
+      }
+    }
+    await info('Import sesji', <>{lines.map((l, i) => <div key={i}>{l}</div>)}</>);
+    if (last) go(`#/inv/${last}`);
   };
 
   return (
@@ -104,7 +120,8 @@ export function Home() {
       ) : (
         <div className="row2">
           <button onClick={() => setForm(emptyInv)}>Nowy spis (koordynator)</button>
-          <label className="button">Dołącz (pakiet spisu)<input type="file" accept=".json,application/json" hidden onChange={(e) => void join(e.target.files?.[0])} /></label>
+          <label className="button">Dołącz (pakiet spisu)<input type="file" accept=".json,application/json" hidden data-testid="home-file-package" onChange={(e) => void join(e.target.files?.[0])} /></label>
+          <label className="button">Importuj sesje (JSON)<input type="file" accept=".json,application/json" multiple hidden data-testid="home-file-sessions" onChange={(e) => void importJson(e.target.files).finally(() => (e.target.value = ''))} /></label>
         </div>
       ))}
 
