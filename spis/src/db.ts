@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { DeviceSettings, Entry, Inventory, Item, Location, ProfileRecord, Session } from './types';
+import type { DeviceSettings, Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from './types';
 import { lookupKey } from './core/gtin';
 import type { Hit } from './core/resolve';
 
@@ -11,6 +11,7 @@ export class SpisDB extends Dexie {
   profile!: Table<ProfileRecord, string>;
   entries!: Table<Entry, string>;
   kv!: Table<{ key: string; value: unknown }, string>;
+  photos!: Table<Photo, string>;
 
   constructor() {
     // DAN-2: a write is confirmed only after it is flushed to disk.
@@ -24,6 +25,7 @@ export class SpisDB extends Dexie {
       entries: 'id, sessionId, [sessionId+ts], [sessionId+uniqueId], [sessionId+locationCode], [sessionId+kind], corrects, *supersedes',
       kv: 'key',
     });
+    this.version(2).stores({ photos: 'id, sessionId' }); // XR-4
   }
 }
 
@@ -47,10 +49,11 @@ export async function loadSettings(): Promise<DeviceSettings> {
 export const saveSettings = (s: DeviceSettings) => db.kv.put({ key: 'settings', value: s });
 
 /** One atomic write; resolves only after commit (feedback comes after this). */
-export async function commit(entries: Entry[], sessionPatch?: Partial<Session> & { id: string }, profile: ProfileRecord[] = []) {
-  await db.transaction('rw', [db.entries, db.sessions, db.profile], async () => {
+export async function commit(entries: Entry[], sessionPatch?: Partial<Session> & { id: string }, profile: ProfileRecord[] = [], photos: Photo[] = []) {
+  await db.transaction('rw', [db.entries, db.sessions, db.profile, db.photos], async () => {
     await db.entries.bulkAdd(entries);
     if (profile.length) await db.profile.bulkAdd(profile);
+    if (photos.length) await db.photos.bulkAdd(photos);
     if (sessionPatch) await db.sessions.update(sessionPatch.id, sessionPatch);
   });
 }

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type { Condition, Entry, Inventory, Item, Location, Method, ProfileRecord, Session } from '../types';
+import type { Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
 import { closedLocations, commit, db, findCounted, inForce, locationRecords, lookup, nowIso, sessionRange, uuid } from '../db';
 import { classify, labelFromDi, labelOf, type Label, type Scan } from '../core/scan';
 import { lookupKey } from '../core/gtin';
 import { resolveHits } from '../core/resolve';
-import { add, checkQty, fmt, isCountable, isExpression, mul, parseDecimal, pl, q, toDecimal, unitLabel, type Q } from '../core/qty';
+import { itemInfo as loadItem, labelQtyBase, resolveItem, uniqueIdOf, type ItemInfo } from '../data/items';
+import { add, checkQty, fmt, isCountable, isExpression, parseDecimal, pl, q, toDecimal, unitLabel, type Q } from '../core/qty';
 import { effective, estimateText, qtyText } from '../core/entries';
 import { cvFromSamples, massU, toKg, weighCount, type WeighResult } from '../core/weigh';
 import { reelCount, reelPattern } from '../core/reel';
@@ -14,18 +15,14 @@ import { feedback, type Fb } from './feedback';
 import { applyKey, ask, cleanExpr, confirm, dialogOpen, go, Keypad, prettyExpr, useApp, useScan, type RawScan } from './common';
 import { Camera } from './Camera';
 import { ScannerCheck } from './ScannerCheck';
+import { PhotoCount, type PhotoResult } from './PhotoCount';
 
-type Step = 'wait' | 'resolve' | 'asset' | 'seal' | 'label' | 'method' | 'qty' | 'counter' | 'add' | 'xray' | 'machine' | 'weight' | 'diameter';
+type Step = 'wait' | 'resolve' | 'asset' | 'seal' | 'label' | 'method' | 'qty' | 'counter' | 'add' | 'xray' | 'machine' | 'weight' | 'diameter' | 'photo';
 /** qty, u, D, pal/kpp/spk/luz (KAL-2), ns, m1…mk, mnet (KAL-3). */
 type Field = string;
 
 /** KAL-3 form: a sample from the profile (`reuse`) or a new one of `samples` weighings. */
 interface WeighState { reuse: string | null; samples: number; sampleScale: string; netScale: string; returned: boolean; known: ProfileRecord[]; cv?: ProfileRecord }
-
-interface ItemInfo {
-  key: string; name: string; unit: string; owner: string; kind: 'qty' | 'unique';
-  inMaster: boolean; unknown?: boolean; assigned?: boolean; isNew?: boolean;
-}
 
 interface Pending {
   scan: Scan; raws: string[]; label: Label; di?: Record<string, string>;
@@ -74,7 +71,9 @@ export async function findLocation(inv: Inventory, text: string): Promise<Loc | 
   return null;
 }
 
-export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean }) {
+/** `view`: rtg = XR-3 (every item straight to the X-ray counter), photo = XR-4 (every item to a photo count). */
+export function Counting({ sessionId, view }: { sessionId: string; view?: string }) {
+  const rtg = view === 'rtg';
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
@@ -111,14 +110,7 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
     s.lastTs = s.recent[0]?.ts ?? null;
     for (const e of s.recent) if (e.itemKey && !s.names.has(e.itemKey)) s.names.set(e.itemKey, await nameOf(e.itemKey));
   }
-  function itemFrom(it: Item): ItemInfo {
-    return { key: it.key, name: it.name, unit: it.unit, owner: it.owner || st().loc?.owner || 'zakład', kind: it.kind, inMaster: true };
-  }
-  async function itemInfo(key: string): Promise<ItemInfo> {
-    const it = await db.items.get([st().inv.id, key]);
-    if (!it) throw new Error(`Indeks ${key} nie istnieje w kartotece`);
-    return itemFrom(it);
-  }
+  const itemInfo = (key: string) => loadItem(st().inv, key, st().loc?.owner);
   /**
    * Profile records this session may use: round 1 — the inventory's round-1 history; round 2 — only its own
    * (LCZ-3, AK-20). Records whose source entry was undone or replaced are left out.
@@ -135,10 +127,6 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
     }
     return ok.sort((a, b) => a.ts.localeCompare(b.ts));
   }
-  const isAsset = (code: string) => {
-    const pre = st().inv.config.assetPrefix.trim().toUpperCase();
-    return !!pre && code.startsWith(pre);
-  };
 
   // ---------- load + session start ----------
   useEffect(() => {
@@ -252,32 +240,19 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
       p.step = 'wait';
       return say('info', p.label.qty ? 'Zeskanuj kod części (1P lub P) z tej samej etykiety' : 'Brak kodu pozycji na etykiecie');
     }
-    const codes = p.label.codes;
-    const assigned = codes.map((c) => s.session.assignments[lookupKey(c)]).find(Boolean);
-    if (assigned) {
-      p.item = { ...(await itemInfo(assigned)), assigned: true };
-      return decide(p);
-    }
-    const res = resolveHits(await Promise.all(codes.map((c) => lookup(s.inv.id, c))));
-    if (res.kind === 'one') {
-      p.item = await itemInfo(res.itemKey);
-      p.factor = res.factor;
-      return decide(p);
-    }
+    const res = await resolveItem(s.inv, s.session, p.label.codes, s.loc?.owner);
     if (res.kind === 'many') {
       p.choose = res.options;
       p.step = 'resolve';
       return say('warn', 'Kod pasuje do kilku indeksów — wybierz właściwy');
     }
-    const code = lookupKey(codes[0]);
-    if (s.inv.itemCount > 0 && !isAsset(code)) {
-      p.unknownCode = code;
+    if (res.kind === 'unknown') {
+      p.unknownCode = res.code;
       p.step = 'resolve';
-      return say('warn', `Kod ${code} nie występuje w kartotece`);
+      return say('warn', `Kod ${res.code} nie występuje w kartotece`);
     }
-    // POZ-3: without a master file the code itself is the key
-    const li = s.session.localItems[code];
-    p.item = { key: code, name: li?.name ?? '', unit: li?.unit ?? 'szt', owner: s.loc?.owner || 'zakład', kind: isAsset(code) ? 'unique' : 'qty', inMaster: false, isNew: !li };
+    p.item = res.item;
+    p.factor = res.factor;
     return decide(p);
   }
 
@@ -287,7 +262,7 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
     p.vals = {};
     p.init = {};
     p.pack = false;
-    p.uniqueId = it.kind === 'unique' ? `INV:${lookupKey(p.label.codes[0])}` : p.label.uniqueId;
+    p.uniqueId = uniqueIdOf(it, p.label);
     if (p.uniqueId && !p.corrects) {
       const dup = await findCounted(s.session.id, it.key, p.uniqueId);
       if (dup) {
@@ -313,6 +288,10 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
       p.step = 'xray';
       p.field = 'qty';
       return say('info', 'Licznik RTG: wpisz wynik albo zeskanuj wydruk licznika');
+    }
+    if (view === 'photo' && isCountable(it.unit)) {
+      p.step = 'photo';
+      return say('info', 'Zrób zdjęcie i policz znaczniki');
     }
     if (s.session.mode === 'a') {
       // LCZ-2 (a): every scan adds the alias factor; a label quantity is kept in inputs only.
@@ -356,21 +335,21 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
   }
 
   // ---------- writes ----------
-  async function record(e: Entry, okText: string, patch: Partial<Session> = {}, profile: ProfileRecord[] = []) {
+  async function record(e: Entry, okText: string, patch: Partial<Session> = {}, profile: ProfileRecord[] = [], photos: Photo[] = []) {
     const s = st();
     if (s.session.recount?.locationCode === e.locationCode && e.kind !== 'void') {
       // LCZ-5: the first new record lists everything of this location in force right now.
       e.supersedes = effective(await locationRecords(s.session.id, e.locationCode)).map((x) => x.id);
       patch.recount = null;
     }
-    await commit([e], Object.keys(patch).length ? { id: s.session.id, ...patch } : undefined, profile);
+    await commit([e], Object.keys(patch).length ? { id: s.session.id, ...patch } : undefined, profile, photos);
     Object.assign(s.session, patch);
     say('ok', okText); // after the transaction committed (DAN-2)
     (window as { __onConfirmed?: (id: string) => void }).__onConfirmed?.(e.id);
     await refresh();
   }
 
-  async function saveCount(p: Pending, o: { qty: string; method: Method; u?: number | null; inputs?: Record<string, unknown>; profile?: (id: string) => ProfileRecord[] }) {
+  async function saveCount(p: Pending, o: { qty: string; method: Method; u?: number | null; inputs?: Record<string, unknown>; profile?: (id: string) => ProfileRecord[]; photo?: Omit<Photo, 'entryId' | 'sessionId'> }) {
     const s = st(), it = p.item!, L = p.label;
     const e: Entry = {
       id: uuid(), sessionId: s.session.id, ts: nowIso(), locationCode: s.loc!.code, itemKey: it.key, rawCode: p.raws.join(' + '),
@@ -387,12 +366,13 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
     if (p.corrects) Object.assign(e, { corrects: p.corrects, reason: p.reason });
     if (p.condition) e.condition = p.condition;
     if (it.unknown && p.localName?.trim()) e.note = p.localName.trim();
+    if (o.photo) e.photoId = o.photo.id;
     const patch: Partial<Session> = {};
     if (!it.inMaster && !it.unknown && (it.isNew || p.localName !== undefined || p.localUnit)) {
       patch.localItems = { ...s.session.localItems, [it.key]: { name: p.localName ?? it.name, unit: e.unit } };
     }
     s.pending = null;
-    await record(e, `Zapisano: ${it.key} ${qtyText(e)}`, patch, o.profile?.(e.id));
+    await record(e, `Zapisano: ${it.key} ${qtyText(e)}`, patch, o.profile?.(e.id), o.photo ? [{ ...o.photo, entryId: e.id, sessionId: s.session.id }] : []);
   }
 
   /** XR-3/KAL-4: D measured on a reel of known count (sealed label or X-ray) is saved as a calibration point. */
@@ -515,6 +495,16 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
     say('info', `Ilość z etykiety: ${fmt(labelBase(p))} ${unitLabel(p.localUnit ?? p.item!.unit)} — Zapisz`);
   }
 
+  /** XR-4: the count is the number of markers the person approved; the thumbnail stays as evidence. */
+  async function photoCount(p: Pending, file?: File) {
+    if (!file) return;
+    const a = await ask({ title: `Liczenie ze zdjęcia: ${p.item!.key}`, render: (done) => <PhotoCount file={file} done={done} />, buttons: [{ id: 'cancel', label: 'Anuluj' }] });
+    if (a.id !== 'ok' || !a.value) return say('info', 'Zdjęcie odrzucone — nic nie zapisano');
+    const r = JSON.parse(a.value) as PhotoResult;
+    const { dataUrl, w, h, bytes, markers, stats } = r;
+    await saveCount(p, { qty: String(r.n), method: 'photo', inputs: { photo: stats, markers }, photo: { id: uuid(), ts: nowIso(), dataUrl, w, h, bytes } });
+  }
+
   /** DAN-6: full copy (JSON) leaves the device. */
   async function backup() {
     const s = st();
@@ -534,10 +524,7 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
     });
   }
 
-  const labelBase = (p: Pending) => {
-    const v = p.label.qty!.value;
-    return p.label.qty!.src === '37' ? toDecimal(mul(parseDecimal(v), parseDecimal(p.factor)))! : v; // D6
-  };
+  const labelBase = (p: Pending) => labelQtyBase(p.label, p.factor);
 
   async function save() {
     const s = st(), p = s.pending;
@@ -745,11 +732,14 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
   async function menu() {
     const a = await ask({ title: 'Menu', buttons: [
       { id: 'entries', label: 'Wszystkie wpisy / korekty' }, { id: 'summary', label: 'Podsumowanie, eksport, zamknięcie sesji' },
+      { id: 'vision', label: 'Statusy w kamerze i tryb seryjny (XR-2)' }, { id: 'rtg', label: 'Licznik RTG (XR-3)' }, { id: 'photo', label: 'Liczenie ze zdjęcia (XR-4)' },
       { id: 'check', label: 'Test skanera' }, { id: 'settings', label: 'Ustawienia urządzenia' }, { id: 'home', label: 'Ekran główny' }, { id: 'x', label: 'Zamknij', kind: 'primary' },
     ] });
     const s = st();
     if (a.id === 'entries') go(`#/entries/${s.session.id}`);
     else if (a.id === 'summary') go(`#/summary/${s.session.id}`);
+    else if (a.id === 'vision') go(`#/vision/${s.session.id}`);
+    else if (a.id === 'rtg' || a.id === 'photo') go(`#/count/${s.session.id}/${a.id}`);
     else if (a.id === 'check') await scannerCheck();
     else if (a.id === 'settings') go('#/settings');
     else if (a.id === 'home') go('#/');
@@ -929,6 +919,7 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
       </section>
       </div>
       {rtg && <div className="banner">Tryb licznika RTG (XR-3): każda pozycja od razu do wyniku licznika. <button className="link" onClick={() => go(`#/count/${s.session.id}`)}>Zwykłe liczenie</button></div>}
+      {view === 'photo' && <div className="banner">Liczenie ze zdjęcia (XR-4): po skanie pozycji zrób zdjęcie i zatwierdź znaczniki. <button className="link" onClick={() => go(`#/count/${s.session.id}`)}>Zwykłe liczenie</button></div>}
       {remind && <div className="banner warn" data-testid="backup">Zrób kopię poza telefonem (ostatnia: {lb ? localTime(lb.ts) : 'brak'}). <button className="link" onClick={() => run(backup)}>Eksportuj JSON</button></div>}
       {!p && <div className="row4">
         <button disabled={!s.loc || !s.locCounts || recountHere} onClick={() => run(() => finishLocation('loc_done'))}>Zakończ lokalizację</button>
@@ -939,7 +930,7 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
       {s.session.recount && (
         <div className="banner warn">Przeliczanie {s.session.recount.locationCode}: pierwszy zapis zastąpi {s.session.recount.ids.length} poprzednich. <button className="link" onClick={() => run(cancelRecount)}>Anuluj przeliczanie</button></div>
       )}
-      {!p && !rtg && <div className="modes" role="radiogroup" aria-label="Tryb liczenia">
+      {!p && !view && <div className="modes" role="radiogroup" aria-label="Tryb liczenia">
         {([['a', 'Skan = +1'], ['b', 'Skan → ilość'], ['c', 'Licznik']] as const).map(([m, l]) => (
           <button key={m} role="radio" aria-checked={s.session.mode === m} className={s.session.mode === m ? 'on' : ''} onClick={() => run(() => setMode(m))}>{l}</button>
         ))}
@@ -1013,6 +1004,12 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
             </div>
           )}
           {p.step === 'weight' && p.w && weightForm()}
+          {p.step === 'photo' && (
+            <div className="row2">
+              <label className="button big primary">Zrób zdjęcie<input type="file" accept="image/*" capture="environment" hidden data-testid="photo-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; run(() => photoCount(p, f)); }} /></label>
+              <label className="button big">Z galerii<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; run(() => photoCount(p, f)); }} /></label>
+            </div>
+          )}
           {p.step === 'diameter' && diameterForm()}
           {p.step === 'counter' && (
             <div className="counter">
@@ -1032,6 +1029,7 @@ export function Counting({ sessionId, rtg }: { sessionId: string; rtg?: boolean 
               {p.step === 'qty' && (
                 <div className="row2">
                   {isCountable(unit) && <button onClick={() => run(() => startWeight(p))}>Waga</button>}
+                  {isCountable(unit) && <label className="button">Zdjęcie<input type="file" accept="image/*" capture="environment" hidden data-testid="photo-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; run(() => photoCount(p, f)); }} /></label>}
                   <button className="link" onClick={() => { p.pack = !p.pack; if (p.pack) { p.vals.spk ??= p.factor !== '1' ? p.factor : ''; p.field = 'pal'; } else p.field = 'qty'; bump(); }}>{p.pack ? 'Ukryj opakowania' : 'Opakowania (palety × kartony × szt. + luzem)'}</button>
                 </div>
               )}

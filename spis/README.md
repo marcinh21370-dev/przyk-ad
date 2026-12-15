@@ -2,7 +2,7 @@
 
 Aplikacja webowa do spisu z natury na telefonie, terminalu i komputerze ze skanerem. Działa bez serwera i bez internetu. Każdy wpis mówi **co** (pozycja), **gdzie** (lokalizacja) i **ile** (ilość, jednostka, metoda, niepewność). Aplikacja nie zna stanu księgowego: liczy, kontroluje i eksportuje.
 
-Plan: [docs/PLAN.md](docs/PLAN.md). Raporty: [etap 1 (pilotaż)](docs/RAPORT-ETAP-1.md), [etap 2 (kontrola)](docs/RAPORT-ETAP-2.md).
+Plan: [docs/PLAN.md](docs/PLAN.md). Raporty: [etap 1 (pilotaż)](docs/RAPORT-ETAP-1.md), [etap 2 (kontrola)](docs/RAPORT-ETAP-2.md), [etap 3 (wizja)](docs/RAPORT-ETAP-3.md).
 
 ## Uruchomienie
 
@@ -100,7 +100,9 @@ Pierwsze otwarcie musi być online. Potem aplikacja działa w całości bez siec
 5. **Środek trwały:** skan numeru inwentarzowego → opcjonalnie stan → **Zapisz** (ilość 1).
 6. **Drobnica (waga):** skan → **Waga** → próbka: liczba sztuk n_s, waga, masa (dla rozrzutu mas dodaj co najmniej 3 próbki po n_s sztuk) → masa netto całości **z odsypaną z powrotem próbką** (jeśli próbka zostaje obok, odznacz pole, a aplikacja ją doliczy) → wynik „n ± U (szacunek)” → **Zapisz**. Przy kolejnej lokalizacji tej samej pozycji aplikacja podsuwa próbkę z profilu: ważysz już tylko całość.
 7. **Rolka bez plomby — średnica:** **Nie** → **Średnica** → typ rolki → zmierzona średnica nawoju D → **Zapisz**. Wzorzec powstaje z rolek o znanej ilości: przy **Tak** (plomba) albo przy liczniku RTG wpisz też D — to punkt kalibracji. Komunikat „prawie pusta” oznacza: policz licznikiem RTG albo ręcznie.
-8. Na koniec lokalizacji: **Zakończ lokalizację**, a gdy lokalizacja jest pusta, **Pusta**. Bieżąca lokalizacja się zeruje.
+8. **Liczenie ze zdjęcia** (drobne części na tacy, kartony na palecie): skan → **Zdjęcie** (albo **Menu → Liczenie ze zdjęcia**) → zrób zdjęcie → **Podpowiedz** stawia propozycje znaczników. Dotknięcie obiektu dodaje znacznik, dotknięcie znacznika go usuwa; **+**/**−** to powiększenie, **Cofnij** cofa ostatnią zmianę. Żółte znaczniki to zlepione obiekty — dodaj brakujące. **Zatwierdź N**: ilość = liczba znaczników, miniatura ze znacznikami zostaje jako dowód.
+9. **Statusy w kamerze** (**Menu → Statusy w kamerze**): kamera pokazuje przy unikalnych ID: zielony — policzony w tej sesji, czerwony — konflikt (inna lokalizacja albo dwa razy), szary — jeszcze niepoliczony. **Tryb seryjny**: wpisz początek ID (np. `INV-`); nowe ID z kadru trafiają na listę, **Zatwierdź N** zapisuje całą listę jednym dotknięciem (przy etykietach z ilością to potwierdzenie nienaruszonych plomb). Tylko etykiety widoczne z przodu: kartony, szafy narzędziowe — nie rolki stojące krawędzią ani w workach. Lokalizację ustawiasz skanerem.
+10. Na koniec lokalizacji: **Zakończ lokalizację**, a gdy lokalizacja jest pusta, **Pusta**. Bieżąca lokalizacja się zeruje.
 
 **Kopia:** co 30 minut lub co 200 wpisów pojawia się pasek „Zrób kopię poza telefonem” — dotknij **Eksportuj JSON** i wyślij plik (np. do koordynatora).
 

@@ -6,7 +6,7 @@ import { buildReport, type Report as R } from '../core/report';
 import { entryStatus, qtyText, sumText } from '../core/entries';
 import { fmt } from '../core/qty';
 import { exportPackage, localTime, share } from '../data/io';
-import { ask, go, info, Screen } from './common';
+import { ask, go, info, Screen, useApp } from './common';
 
 interface Data { inv: Inventory; sessions: Map<string, Session>; entries: Entry[]; rep: R; names: Map<string, string> }
 
@@ -143,18 +143,23 @@ export function Report({ inventoryId }: { inventoryId: string }) {
   );
 }
 
-/** XR: the X-ray tab with its four views; XR-2 and XR-4 come in stage 3. */
+/** XR: the X-ray tab with its four views. XR-2, XR-3 and XR-4 work inside this device's open session. */
 export function Xray({ inventoryId }: { inventoryId: string }) {
   const [open, setOpen] = useState<Session | undefined | null>(null);
-  useEffect(() => void db.sessions.where('inventoryId').equals(inventoryId).filter((s) => s.status === 'open').first().then(setOpen), [inventoryId]);
+  const app = useApp();
+  useEffect(() => void db.sessions.where('inventoryId').equals(inventoryId).filter((s) => s.status === 'open' && s.deviceId === app.settings.deviceId).first().then(setOpen), [inventoryId, app.settings.deviceId]);
   return (
     <Screen title="X-ray" back={`#/inv/${inventoryId}`}>
       <button className="wide row" onClick={() => go(`#/report/${inventoryId}`)}><b>Raport różnic i lista do ponownego liczenia</b><span className="small muted">XR-1: scalone sesje, runda 1 wobec rundy 2, konflikty, szacunki, anomalie</span></button>
-      <button className="wide row" disabled><b>Statusy w kamerze i tryb seryjny</b><span className="small muted">XR-2: etap 3</span></button>
+      <button className="wide row" disabled={open === null} onClick={() => (open ? go(`#/vision/${open.id}`) : void info('Najpierw rozpocznij sesję', 'Statusy dotyczą wpisów sesji: Spis → Nowa sesja.'))}>
+        <b>Statusy w kamerze i tryb seryjny</b><span className="small muted">XR-2: wiele kodów w kadrze; zielony — policzony w tej sesji, czerwony — konflikt, szary — niepoliczony; tryb seryjny zatwierdza listę jednym dotknięciem</span>
+      </button>
       <button className="wide row" disabled={open === null} onClick={() => (open ? go(`#/count/${open.id}/rtg`) : void info('Najpierw rozpocznij sesję', 'Licznik RTG działa w sesji liczenia: Spis → Nowa sesja.'))}>
         <b>Licznik RTG</b><span className="small muted">XR-3: skan etykiety rolki → wynik licznika (wpis albo skan wydruku); z pomiarem D powstaje punkt kalibracji</span>
       </button>
-      <button className="wide row" disabled><b>Liczenie ze zdjęcia</b><span className="small muted">XR-4: etap 3</span></button>
+      <button className="wide row" disabled={open === null} onClick={() => (open ? go(`#/count/${open.id}/photo`) : void info('Najpierw rozpocznij sesję', 'Liczenie ze zdjęcia działa w sesji liczenia: Spis → Nowa sesja.'))}>
+        <b>Liczenie ze zdjęcia</b><span className="small muted">XR-4: znaczniki stawia człowiek; detekcja tylko podpowiada, zlepione obiekty na żółto; miniatura zostaje jako dowód</span>
+      </button>
     </Screen>
   );
 }

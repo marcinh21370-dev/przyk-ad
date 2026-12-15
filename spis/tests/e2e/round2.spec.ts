@@ -214,8 +214,10 @@ test('AK-20 + AK-9: urządzenie zbiorcze z rundą 1 — sesja rundy 2 na ślepo,
   await page.getByRole('button', { name: 'Wstecz' }).click();
   await expect(page.getByText(/Trwa sesja rundy 2 \(na ślepo\)/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Anna · runda 1/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'X-ray', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: /Kontroler · runda 2/ }).click();
+  await page.getByRole('button', { name: 'X-ray', exact: true }).click();
+  await page.getByRole('button', { name: /Raport różnic/ }).click();
+  await expect(page.getByText(/Raport będzie dostępny po jej zamknięciu/)).toBeVisible();
+  await page.goto(`./#/count/${r2}`);
 
   await scan(page, 'L-A01-01');
   await expect(page.getByRole('dialog')).toHaveCount(0); // round 1 closed it — not visible here

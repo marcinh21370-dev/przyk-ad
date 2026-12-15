@@ -173,3 +173,17 @@ label.button.disabled { opacity: 0.4; pointer-events: none; }
   .sheet { padding: 0; }
   .sheet tr { break-inside: avoid; }
 }
+
+/* Stage 3: photo counting (XR-4), camera statuses (XR-2) */
+.photo-view { max-height: 60dvh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #000; }
+.photo-view canvas { display: block; touch-action: manipulation; }
+img.evidence { width: 100%; border-radius: 8px; margin-bottom: 8px; }
+.cam-view { position: relative; }
+.camera.vision video { max-height: none; height: auto; object-fit: contain; }
+.marks { position: absolute; inset: 0; pointer-events: none; }
+.mark { position: absolute; border: 3px solid; border-radius: 4px; }
+.mark.counted { border-color: #2fbf6b; background: rgba(47, 191, 107, 0.3); }
+.mark.conflict { border-color: #ff3b30; background: rgba(255, 59, 48, 0.35); }
+.mark.new { border-color: #9aa4b2; background: rgba(154, 164, 178, 0.35); }
+.mark.none, .mark.pending { border: 2px dashed rgba(255, 255, 255, 0.7); background: none; }
+.legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 4px 0 10px; vertical-align: middle; }

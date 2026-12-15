@@ -13,6 +13,7 @@ import { SettingsScreen } from './SettingsScreen';
 import { Diag } from './Diag';
 import { Report, Xray } from './Report';
 import { PrintForm, PrintSession } from './Print';
+import { Vision } from './Vision';
 
 /** SKN-3: the field that received the first characters of a scan gets its value back (React sees an input event). */
 function snapshot(t: EventTarget | null): Snapshot | null {
@@ -81,10 +82,11 @@ export function App() {
   const [page, id] = route;
   return (
     <Ctx.Provider value={ctx}>
-      {page === 'count' && id ? <Counting key={id + (route[2] ?? '')} sessionId={id} rtg={route[2] === 'rtg'} />
+      {page === 'count' && id ? <Counting key={id + (route[2] ?? '')} sessionId={id} view={route[2]} />
         : page === 'inv' && id ? <InventoryScreen key={id} inventoryId={id} />
         : page === 'entries' && id ? <Entries key={id} sessionId={id} />
         : page === 'summary' && id ? <Summary key={id} sessionId={id} />
+        : page === 'vision' && id ? <Vision key={id} sessionId={id} />
         : page === 'report' && id ? <Report key={id} inventoryId={id} />
         : page === 'xray' && id ? <Xray key={id} inventoryId={id} />
         : page === 'print' && id ? <PrintSession key={id} sessionId={id} />

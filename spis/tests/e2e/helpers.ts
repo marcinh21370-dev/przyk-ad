@@ -6,8 +6,10 @@ export const GS = '\x1d', RS = '\x1e', EOT = '\x04';
 export const TEST_MH10 = `[)>${RS}06${GS}P12345-ABC${GS}1PRC0603FR-0710KL${GS}Q5000${GS}1T2412A${GS}10D2448${RS}${EOT}`;
 const CTRL: Record<string, string> = { [GS]: 'Control+BracketRight', [RS]: 'Control+Shift+Digit6', [EOT]: 'Control+d' };
 
-/** Hardware scanner in keyboard mode: fast keystrokes, control characters as Ctrl+]/Ctrl+^/Ctrl+D, Enter suffix. */
+/** Hardware scanner in keyboard mode: fast real keystrokes, control characters as Ctrl+]/Ctrl+^/Ctrl+D, Enter suffix. */
 export async function scan(page: Page, text: string, delay = 3) {
+  // Let the screen finish rendering first, as a person would: a scanner aimed during a screen change is not what we test.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   for (const part of text.split(/([\x1d\x1e\x04])/)) {
     if (CTRL[part]) await page.keyboard.press(CTRL[part]);
     else if (part) await page.keyboard.type(part, { delay });

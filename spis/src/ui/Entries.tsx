@@ -72,9 +72,10 @@ export function Entries({ sessionId }: { sessionId: string }) {
       ['Status', st], ['Koryguje', e.corrects], ['Powód', e.reason], ['Zastępuje', e.supersedes?.length ? `${e.supersedes.length} wpis(ów)` : undefined],
       ['Dane wejściowe', Object.keys(e.inputs).length ? JSON.stringify(e.inputs) : undefined], ['ID', e.id],
     ];
+    const photo = e.photoId ? await db.photos.get(e.photoId) : undefined;
     const a = await ask({
       title: 'Wpis',
-      text: <dl className="details">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="break">{v}</dd></div>)}</dl>,
+      text: <>{photo && <img className="evidence" src={photo.dataUrl} alt="Zdjęcie ze znacznikami (dowód)" />}<dl className="details">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="break">{v}</dd></div>)}</dl></>,
       buttons: [{ id: 'close', label: 'Zamknij', kind: 'primary' }, ...(canChange && !e.kind ? [{ id: 'correct', label: 'Korekta' }] : []), ...(canChange ? [{ id: 'void', label: 'Cofnij wpis', kind: 'danger' as const }] : [])],
     });
     if (a.id === 'correct') {

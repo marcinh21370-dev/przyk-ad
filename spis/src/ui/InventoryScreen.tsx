@@ -180,11 +180,11 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
       <div className="small">Kartoteka: {inv.itemCount || 'brak (kluczem jest kod)'} · lokalizacje: {inv.locationCount || 'brak listy (rozpoznawanie po prefiksie)'} · {inv.coordinator ? 'to urządzenie jest koordynatorem' : 'dołączono pakietem'}</div>
 
       <div className="row3">
-        <button onClick={() => go(`#/xray/${inv.id}`)} disabled={!!blind}>X-ray</button>
+        <button onClick={() => go(`#/xray/${inv.id}`)}>X-ray</button>
         <label className={`button ${blind ? 'disabled' : ''}`}>Importuj sesje (JSON)<input type="file" accept=".json,application/json" multiple hidden disabled={!!blind} onChange={(e) => void importJson(e.target.files).finally(() => (e.target.value = ''))} data-testid="file-sessions" /></label>
         <button onClick={() => go(`#/form/${inv.id}`)}>Formularz papierowy</button>
       </div>
-      {blind && <div className="banner warn">Trwa sesja rundy 2 (na ślepo): sesje rundy 1, raport różnic i import są ukryte do jej zamknięcia (LCZ-3).</div>}
+      {blind && <div className="banner warn">Trwa sesja rundy 2 (na ślepo): inne sesje, raport różnic i import są niedostępne do jej zamknięcia (LCZ-3).</div>}
 
       <h2>Sesje na tym urządzeniu</h2>
       <ul className="list">

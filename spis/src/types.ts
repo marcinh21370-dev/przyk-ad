@@ -121,6 +121,9 @@ export interface ProfileRecord {
   ts: string;
 }
 
+/** XR-4 evidence: thumbnail with the approved markers (≤ 200 KB JPEG). */
+export interface Photo { id: string; sessionId: string; entryId: string; ts: string; dataUrl: string; w: number; h: number; bytes: number }
+
 export interface DeviceSettings {
   deviceId: string;
   deviceName: string;

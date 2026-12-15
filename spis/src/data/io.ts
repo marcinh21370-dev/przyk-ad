@@ -1,4 +1,4 @@
-import type { Entry, Inventory, Item, Location, ProfileRecord, Session } from '../types';
+import type { Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from '../types';
 import { METHOD_LABEL } from '../types';
 import { db, nowIso, openSession } from '../db';
 import { planMerge } from '../core/merge';
@@ -9,7 +9,7 @@ import { effective, entryStatus, expandedU, isEstimate, sumEntries } from '../co
 import { pl } from '../core/qty';
 import { lookupKey } from '../core/gtin';
 
-export interface SessionExport { exportedAt: string; inventory: Inventory; sessions: Session[]; entries: Entry[]; profile: ProfileRecord[] }
+export interface SessionExport { exportedAt: string; inventory: Inventory; sessions: Session[]; entries: Entry[]; profile: ProfileRecord[]; photos?: Photo[] }
 export interface PackagePayload { inventory: Omit<Inventory, 'coordinator'>; round: 1 | 2; items: Omit<Item, 'aliasKeys'>[]; locations: Location[] }
 
 export async function share(data: BlobPart, filename: string, type: string): Promise<'shared' | 'downloaded'> {
@@ -49,7 +49,8 @@ async function sessionData(sessionId: string) {
 /** DAN-4: full copy with SHA-256. */
 export async function exportJson(sessionId: string) {
   const { session, inventory, entries, profile } = await sessionData(sessionId);
-  const payload: SessionExport = { exportedAt: new Date().toISOString(), inventory, sessions: [session], entries, profile };
+  const photos = await db.photos.where('sessionId').equals(sessionId).toArray();
+  const payload: SessionExport = { exportedAt: new Date().toISOString(), inventory, sessions: [session], entries, profile, photos };
   const { text, sha256 } = await wrapJson('spis-eksport', payload);
   return { text, sha256, filename: `${fileBase(inventory, session)}.json` };
 }
@@ -63,7 +64,11 @@ async function names(inventoryId: string, session: Session) {
 
 const uCell = (e: Pick<Entry, 'u'>): Cell => (e.u === undefined ? '' : e.u === null ? 'nieokreślona' : expandedU(e.u));
 /** Estimate notes for people: KAL-3/4 remarks and section 3 „z rozdzielczości”. */
-const noteCell = (e: Entry) => [e.inputs.uNote, e.inputs.uRes ? 'u masy z rozdzielczości' : '', e.inputs.unknown ? 'kod nieznany' : '', e.note].filter(Boolean).join('; ');
+const photoNote = (e: Entry) => {
+  const p = e.inputs.photo as { auto: number; kept: number; added: number } | undefined;
+  return p ? `zdjęcie: podpowiedzi ${p.auto}, zachowane ${p.kept}, dodane ręcznie ${p.added}` : '';
+};
+const noteCell = (e: Entry) => [e.inputs.uNote, e.inputs.uRes ? 'u masy z rozdzielczości' : '', e.inputs.unknown ? 'kod nieznany' : '', photoNote(e), e.inputs.serial ? 'tryb seryjny' : '', e.note].filter(Boolean).join('; ');
 
 /** DAN-4: XLSX for people — codes, lots and IDs always text cells (AK-13). */
 export async function exportXlsx(sessionId: string) {
@@ -154,7 +159,7 @@ export async function importSessions(text: string, deviceId: string): Promise<Im
   let inventory = await db.inventories.get(payload.inventory.id);
   const created = !inventory;
   let res!: ImportResult;
-  await db.transaction('rw', [db.inventories, db.sessions, db.entries, db.profile], async () => {
+  await db.transaction('rw', [db.inventories, db.sessions, db.entries, db.profile, db.photos], async () => {
     if (!inventory) {
       // Without the package this device has no master file or location list: counts stay as imported.
       inventory = { ...payload.inventory, coordinator: false, itemCount: 0, locationCount: 0 };
@@ -165,11 +170,13 @@ export async function importSessions(text: string, deviceId: string): Promise<Im
       sessions: new Map(local.map((s) => [s.id, s])),
       entryIds: new Set(await db.entries.where('id').anyOf(payload.entries.map((e) => e.id)).primaryKeys()),
       profileIds: new Set(await db.profile.where('id').anyOf(payload.profile.map((p) => p.id)).primaryKeys()),
+      photoIds: new Set(await db.photos.where('id').anyOf((payload.photos ?? []).map((p) => p.id)).primaryKeys()),
       deviceId,
     }, payload);
     await db.sessions.bulkPut(plan.sessions);
     await db.entries.bulkAdd(plan.entries);
     await db.profile.bulkAdd(plan.profile);
+    await db.photos.bulkAdd(plan.photos);
     res = { inventory, created, sessions: plan.sessions.length, entries: plan.entries.length, known: plan.known, closedSkipped: plan.closedSkipped.length };
   });
   return res;
