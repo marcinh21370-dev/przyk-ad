@@ -98,7 +98,7 @@ export function Example() {
         <li>Na spisie: osoba <i>Jan Kowalski</i>, tryb <b>Skan, potem ilość</b> → <b>Rozpocznij sesję</b>.</li>
         <li>Zeskanuj etykietę testową → „separatory dochodzą” → <b>Gotowe</b>.</li>
       </Step>
-      <Step n={5} title="Lokalizacja" does="Każdy wpis należy do bieżącej lokalizacji, widocznej u góry dużymi literami. Bez niej towar się nie zapisze." needs="etykieta półki z kodem (lista albo prefiks L-), albo „Wybierz lok.”.">
+      <Step n={5} title="Lokalizacja" does="Każdy wpis należy do bieżącej lokalizacji, widocznej u góry dużymi literami. Bez niej towar się nie zapisze." needs="etykieta półki z kodem (lista albo prefiks L-); bez etykiety: „lub wpisz / wybierz z listy” i wpisz nazwę, np. „Regał przy oknie”.">
         <li>Zeskanuj <b>L-A01-01</b> → u góry „L-A01-01, Regał A, półka 1”.</li>
       </Step>
       <Step n={6} title="Towar z kalkulatorem" does="Skan rozpoznaje pozycję po kodzie albo aliasie; ilość wpisujesz klawiaturą aplikacji. Działania liczą się dokładnie, a wyrażenie zostaje zapisane." needs="kod na opakowaniu (EAN, indeks, alias).">

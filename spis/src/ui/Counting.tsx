@@ -72,6 +72,9 @@ export async function findLocation(inv: Inventory, text: string): Promise<Loc | 
   return null;
 }
 
+/** A location typed by hand (a rack marked with words, no label): accepted as it is, marked as off the list. */
+const typedLocation = (inv: Inventory, text: string): Loc => ({ inventoryId: inv.id, code: text.trim().toUpperCase(), name: '', type: '', owner: '', unlisted: true });
+
 /** `view`: photo = XR-4 (every item to a photo count). */
 export function Counting({ sessionId, view }: { sessionId: string; view?: string }) {
   const app = useApp();
@@ -136,7 +139,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       // Closed, or imported from another device (DAN-5): read only.
       if (session.status !== 'open' || session.deviceId !== appRef.current.settings.deviceId) return go(`#/summary/${sessionId}`);
       const inv = (await db.inventories.get(session.inventoryId))!;
-      const loc = session.currentLocation ? await findLocation(inv, session.currentLocation) : null;
+      const loc = session.currentLocation ? (await findLocation(inv, session.currentLocation)) ?? typedLocation(inv, session.currentLocation) : null;
       S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, lastTs: null, camera: false, names: new Map(), asking: false };
       await refresh();
       bump();
@@ -670,11 +673,9 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
   async function pickLocation() {
     const s = st();
     const list = await db.locations.where('inventoryId').equals(s.inv.id).toArray();
-    const a = await ask({ title: 'Wybierz lokalizację', render: (done) => <Picker list={list.map((l) => ({ key: l.code, label: l.code, sub: [l.name, s.closed.get(l.code) === 'loc_empty' ? 'pusta' : s.closed.get(l.code) ? 'zakończona' : ''].filter(Boolean).join(' · ') }))} done={done} allowFree />, buttons: [{ id: 'cancel', label: 'Anuluj' }] });
+    const a = await ask({ title: 'Wybierz albo wpisz lokalizację', render: (done) => <Picker list={list.map((l) => ({ key: l.code, label: l.code, sub: [l.name, s.closed.get(l.code) === 'loc_empty' ? 'pusta' : s.closed.get(l.code) ? 'zakończona' : ''].filter(Boolean).join(' · ') }))} done={done} allowFree />, buttons: [{ id: 'cancel', label: 'Anuluj' }] });
     if (a.id !== 'pick' || !a.value) return;
-    const L = await findLocation(s.inv, a.value);
-    if (!L) return say('error', `„${a.value}” to nie lokalizacja (brak na liście, prefiks: ${s.inv.config.locationPrefix || '—'})`);
-    await onLocation(L);
+    await onLocation((await findLocation(s.inv, a.value)) ?? typedLocation(s.inv, a.value));
   }
 
   // ---------- other actions ----------
@@ -932,6 +933,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       <section className={`loc ${s.loc ? '' : 'none'}`}>
         <div className="small muted">LOKALIZACJA</div>
         <div className="loc-code" data-testid="location">{s.loc ? s.loc.code : 'Zeskanuj lokalizację'}</div>
+        {!s.loc && <button className="link" onClick={() => run(pickLocation)}>lub wpisz / wybierz z listy</button>}
         {s.loc && (s.loc.name || s.loc.unlisted) && <div className="small">{s.loc.name}{s.loc.unlisted ? ' (spoza listy)' : ''}</div>}
         {list2.length > 0 && <button className="link" onClick={() => run(showList2)}>Lista do przeliczenia (runda 2)</button>}
       </section>
@@ -1128,8 +1130,9 @@ export function Picker({ list, done, allowFree }: { list: { key: string; label: 
   const hits = (f ? list.filter((x) => x.label.toUpperCase().includes(f) || x.sub?.toUpperCase().includes(f)) : list).slice(0, 40);
   return (
     <div className="picker">
-      <input autoFocus placeholder="Szukaj…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj" />
-      {allowFree && f && <button className="choice" onClick={() => done('pick', f)}>Użyj kodu „{f}”</button>}
+      <input autoFocus placeholder={allowFree ? 'Wpisz albo szukaj…' : 'Szukaj…'} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj"
+        onKeyDown={(e) => { if (e.key === 'Enter' && allowFree && f) done('pick', f); }} />
+      {allowFree && f && <button className="choice" onClick={() => done('pick', f)}>Użyj „{f}”</button>}
       <div className="picker-list">
         {hits.map((x) => (
           <button key={x.key} className="choice" onClick={() => done('pick', x.key)}>
