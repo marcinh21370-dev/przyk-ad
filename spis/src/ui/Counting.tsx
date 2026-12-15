@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { CartonPattern, Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
 import { lookupKey } from '../core/gtin';
@@ -5,7 +6,7 @@ import { closedLocations, commit, db, findCounted, inForce, locationRecords, loo
 import { classify, labelFromDi, labelOf, type Label, type Scan } from '../core/scan';
 import { itemInfo as loadItem, labelQtyBase, resolveItem, uniqueIdOf, type ItemInfo } from '../data/items';
 import { add, checkQty, div, fmt, isCountable, isExpression, parseDecimal, pl, q, sub, toDecimal, unitLabel, type Q } from '../core/qty';
-import { effective, estimateText, qtyText } from '../core/entries';
+import { effective, estimateText, qtyText, sumEntries, sumText } from '../core/entries';
 import { cvFromSamples, massU, toKg, weighCount, type WeighResult } from '../core/weigh';
 import { reelCount, reelPattern } from '../core/reel';
 import { needsCheck } from '../core/rng';
@@ -50,6 +51,8 @@ interface St {
   msg: { kind: Fb | 'info'; text: string } | null;
   recent: Entry[]; total: number; closed: Map<string, 'loc_done' | 'loc_empty'>;
   locCounts: number; locRecords: number; lastTs: string | null; camera: boolean;
+  /** Counts in force in the current location, shown so the location can be checked at a glance. */
+  locEntries: Entry[];
   names: Map<string, string>; asking: boolean;
 }
 
@@ -108,7 +111,9 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     s.recent = await sessionRange(sid).reverse().limit(6).toArray();
     s.closed = await closedLocations(sid);
     const recs = s.loc ? effective(await locationRecords(sid, s.loc.code)) : [];
-    s.locCounts = recs.filter((e) => !e.kind).length;
+    s.locEntries = recs.filter((e) => !e.kind);
+    s.locCounts = s.locEntries.length;
+    for (const e of s.locEntries) if (!s.names.has(e.itemKey)) s.names.set(e.itemKey, await nameOf(e.itemKey));
     s.locRecords = recs.length;
     s.lastTs = s.recent[0]?.ts ?? null;
     for (const e of s.recent) if (e.itemKey && !s.names.has(e.itemKey)) s.names.set(e.itemKey, await nameOf(e.itemKey));
@@ -140,7 +145,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       if (session.status !== 'open' || session.deviceId !== appRef.current.settings.deviceId) return go(`#/summary/${sessionId}`);
       const inv = (await db.inventories.get(session.inventoryId))!;
       const loc = session.currentLocation ? (await findLocation(inv, session.currentLocation)) ?? typedLocation(inv, session.currentLocation) : null;
-      S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, lastTs: null, camera: false, names: new Map(), asking: false };
+      S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, locEntries: [], lastTs: null, camera: false, names: new Map(), asking: false };
       await refresh();
       bump();
       if (!session.scannerCheck) await scannerCheck(); // SKN-11 at session start
@@ -673,7 +678,12 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
   async function pickLocation() {
     const s = st();
     const list = await db.locations.where('inventoryId').equals(s.inv.id).toArray();
-    const a = await ask({ title: 'Wybierz albo wpisz lokalizację', render: (done) => <Picker list={list.map((l) => ({ key: l.code, label: l.code, sub: [l.name, s.closed.get(l.code) === 'loc_empty' ? 'pusta' : s.closed.get(l.code) ? 'zakończona' : ''].filter(Boolean).join(' · ') }))} done={done} allowFree />, buttons: [{ id: 'cancel', label: 'Anuluj' }] });
+    // Locations already counted in this session (also typed ones) come first, so going back to check one is one tap.
+    const used = (await db.entries.where('[sessionId+locationCode]').between([s.session.id, Dexie.minKey], [s.session.id, Dexie.maxKey]).uniqueKeys()).map((k) => (k as unknown as string[])[1]);
+    const names = new Map(list.map((l) => [l.code, l.name]));
+    const status = (c: string) => (s.closed.get(c) === 'loc_empty' ? 'pusta' : s.closed.get(c) ? 'zakończona' : used.includes(c) ? 'w toku' : '');
+    const codes = [...new Set([...used, ...list.map((l) => l.code)])];
+    const a = await ask({ title: 'Wybierz albo wpisz lokalizację', render: (done) => <Picker list={codes.map((c) => ({ key: c, label: c, sub: [names.get(c), status(c)].filter(Boolean).join(' · ') }))} done={done} allowFree />, buttons: [{ id: 'cancel', label: 'Anuluj' }] });
     if (a.id !== 'pick' || !a.value) return;
     await onLocation((await findLocation(s.inv, a.value)) ?? typedLocation(s.inv, a.value));
   }
@@ -1081,7 +1091,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
           )}
         </section>
       ) : (
-        <Recent s={s} />
+        s.loc ? <LocationContents s={s} /> : <Recent s={s} />
       )}
 
       <footer className="actions">
@@ -1091,6 +1101,20 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         <button className="primary save" disabled={!canSave} onClick={() => run(save)}>Zapisz</button>
       </footer>
     </div>
+  );
+}
+
+/** What is counted in the current location (in force, summed per item) — to check a location before leaving it or when coming back. */
+function LocationContents({ s }: { s: St }) {
+  const rows = sumEntries(s.locEntries);
+  return (
+    <section className="card" data-testid="loc-contents">
+      <div className="small muted">Policzone w {s.loc!.code}: {rows.length ? `${rows.length} poz., ${s.locEntries.length} wpis(ów)` : 'nic'}</div>
+      <ul className="recent">
+        {rows.map((r) => <li key={`${r.itemKey}|${r.owner}|${r.unit}`}><b>{r.itemKey}</b> <span className="muted">{s.names.get(r.itemKey)}</span> — {sumText(r)}{r.count > 1 ? <span className="small muted"> ({r.count} wpisy)</span> : null}{r.owner !== 'zakład' ? <span className="small muted"> · {r.owner}</span> : null}</li>)}
+      </ul>
+      {!rows.length && <div className="muted small">Zeskanuj kod towaru.</div>}
+    </section>
   );
 }
 

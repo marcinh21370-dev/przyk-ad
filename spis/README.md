@@ -93,7 +93,7 @@ Pierwsze otwarcie musi być online. Potem aplikacja działa w całości bez siec
 2. **Test skanera**: zeskanuj etykietę testową. Komunikat „separatory dochodzą” = skaner gotowy. Bez testu kody 2D ze skanera są odrzucane. Przy pracy wyłącznie kamerą wybierz **Pomiń**.
 
 **Liczenie**
-1. **Zeskanuj lokalizację** albo dotknij **„lub wpisz / wybierz z listy”** i wpisz jej nazwę (np. „Regał przy oknie”, gdy regał nie ma etykiety). Jej kod jest zawsze u góry dużymi literami. Skan towaru bez lokalizacji kończy się komunikatem „Najpierw lokalizacja”.
+1. **Zeskanuj lokalizację** albo dotknij **„lub wpisz / wybierz z listy”** i wpisz jej nazwę (np. „Regał przy oknie”, gdy regał nie ma etykiety). Jej kod jest zawsze u góry dużymi literami, a pod spodem lista **„Policzone w …”**: co już policzono w tej lokalizacji (sumy na pozycję). **Wybierz lok.** pokazuje najpierw lokalizacje odwiedzone w tej sesji, więc łatwo wrócić do poprzedniej i ją sprawdzić; można też wpisać nową. Skan towaru bez lokalizacji kończy się komunikatem „Najpierw lokalizacja”.
 2. **Towar (tryb „Skan → ilość”):** skan → wpisz ilość klawiaturą aplikacji (np. `12×24+7`) → **Zapisz**. Karton z przelicznikiem podpowiada ilość sam. **Opakowania** liczą palety × kartony × sztuki + luzem.
 3. **Tryb „Skan = +1”:** każdy skan ze skanera to +1 (albo + przelicznik kartonu). Kamerą dodajesz dopiero po dotknięciu **Dodaj**. **Licznik**: przyciski +1 / −1 / +10.
 4. **Rolka SMD:** skan etykiety (jeden kod 2D albo po kolei 1P, Q, 1T) → „Fabryczna plomba nienaruszona?” **Tak** → **Zapisz** (ilość z etykiety). **Nie** → **Średnica**, **Waga** albo **Ręcznie** → **Zapisz**. **Rolki w worku MBB nie otwieraj** do liczenia; przy nienaruszonej plombie liczy się ilość z etykiety.
