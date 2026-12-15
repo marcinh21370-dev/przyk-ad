@@ -51,7 +51,7 @@ test('P6 runda 2: raport → pakiet rundy 2 → sesja na drugim urządzeniu → 
   const o = JSON.parse(pkg.text);
   expect(o.payload.round).toBe(2);
   expect(o.payload.inventory.round2Locations).toEqual(['L-A01-01']);
-  expect(Object.keys(o.payload)).toEqual(['inventory', 'round', 'items', 'patterns', 'locations']); // nothing from round 1
+  expect(Object.keys(o.payload)).toEqual(['inventory', 'round', 'items', 'patterns', 'racks', 'locations']); // nothing from round 1
 
   // Device B: another person, blind, only the list of whole locations.
   const ctxB = await browser.newContext();

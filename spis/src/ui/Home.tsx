@@ -129,7 +129,7 @@ export function Home() {
 
       <h2>Narzędzia</h2>
       <div className="row2">
-        <button onClick={() => go('#/patterns')}>Wzorce kartonów</button>
+        <button onClick={() => go('#/db')}>Baza danych</button>
         <button onClick={() => go('#/diag')}>Diagnostyka skanera</button>
         <a className="button" href="./kody-testowe.html" target="_blank" rel="noopener">Kody testowe (druk)</a>
       </div>

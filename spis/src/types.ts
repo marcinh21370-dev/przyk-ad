@@ -130,6 +130,9 @@ export interface Photo { id: string; sessionId: string; entryId: string; ts: str
  */
 export interface CartonPattern { id: string; code: string; name: string; pcs: number; unitMassG: string; runnerMassG?: string; taraG: string; note?: string; photo?: string; updatedAt: string }
 
+/** Rack from the protected database: the codes (labels) that belong on it. Changed only in „Baza danych”. */
+export interface Rack { id: string; name: string; codes: string[]; names: Record<string, string>; updatedAt: string }
+
 export interface DeviceSettings {
   deviceId: string;
   deviceName: string;

@@ -12,7 +12,7 @@ test('DAN-9: pakiet spisu od koordynatora → drugie urządzenie dołącza i lic
   const o = JSON.parse(pkg.text);
   expect(o.format).toBe('spis-pakiet');
   expect(o.payload.items[0]).toMatchObject({ key: 'A-100', aliases: [{ code: '15901234123454', factor: '12' }] });
-  expect(Object.keys(o.payload)).toEqual(['inventory', 'round', 'items', 'patterns', 'locations']); // never entries
+  expect(Object.keys(o.payload)).toEqual(['inventory', 'round', 'items', 'patterns', 'racks', 'locations']); // never entries
 
   const other = await browser.newContext();
   const p2 = await other.newPage();

@@ -1,0 +1,155 @@
+import { useEffect, useState } from 'react';
+import type { CartonPattern, Rack } from '../types';
+import { db, nowIso, uuid } from '../db';
+import { classify, labelOf } from '../core/scan';
+import { lookupKey } from '../core/gtin';
+import { ask, confirm, go, info, Screen, useApp, useScan } from './common';
+import { feedback } from './feedback';
+
+const SEED = ['Regał 1', 'Regał 2', 'Regał 3', 'Regał 4', 'Regał 5'];
+
+/** The protected database: racks with the labels that belong on them, and carton patterns. Counting only reads it. */
+export function Database() {
+  const [racks, setRacks] = useState<Rack[]>([]);
+  const load = async () => setRacks((await db.racks.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true })));
+  useEffect(() => {
+    void (async () => {
+      // First visit: the racks of this warehouse; deleting them later does not bring them back.
+      if (!(await db.kv.get('racksSeeded'))) {
+        if (!(await db.racks.count())) await db.racks.bulkAdd(SEED.map((name) => ({ id: uuid(), name, codes: [], names: {}, updatedAt: nowIso() })));
+        await db.kv.put({ key: 'racksSeeded', value: true });
+      }
+      await load();
+    })();
+  }, []);
+
+  const add = async () => {
+    const a = await ask({ title: 'Nowy regał', input: { label: 'Nazwa', placeholder: `Regał ${racks.length + 1}` }, buttons: [{ id: 'no', label: 'Anuluj' }, { id: 'ok', label: 'Dodaj', kind: 'primary' }] });
+    const name = a.value?.trim();
+    if (a.id !== 'ok' || !name) return;
+    if (await db.racks.where('name').equals(name).count()) return info('Taki regał już jest');
+    const r: Rack = { id: uuid(), name, codes: [], names: {}, updatedAt: nowIso() };
+    await db.racks.add(r);
+    go(`#/db/${r.id}`);
+  };
+
+  return (
+    <Screen title="Baza danych" back="#/">
+      <p className="hint">Baza jest chroniona: zmieniasz ją tylko tutaj. Przy liczeniu aplikacja z niej korzysta, ale jej nie zmienia.</p>
+      <h2>Regały</h2>
+      <p className="hint">Do regału przypinasz etykiety (kody) rzeczy, które na nim leżą. Przy liczeniu skan rzeczy z innego regału da błąd i podpowie właściwy regał.</p>
+      <ul className="list">
+        {racks.map((r) => (
+          <li key={r.id}>
+            <button className="row" onClick={() => go(`#/db/${r.id}`)} data-testid="rack-row">
+              <b>{r.name}</b>
+              <span className="small muted">{r.codes.length ? `${r.codes.length} etykiet(y)` : 'bez etykiet'}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button className="wide" onClick={() => void add()}>Dodaj regał</button>
+      <h2>Wzorce kartonów</h2>
+      <button className="wide" onClick={() => go('#/patterns')}>Wzorce kartonów (zdjęcia etykiet, sztuki, masy, tara)</button>
+    </Screen>
+  );
+}
+
+/** One rack: the codes that belong on it — from carton patterns, typed or scanned. A code belongs to one rack only. */
+export function RackEdit({ rackId }: { rackId: string }) {
+  const app = useApp();
+  const [rack, setRack] = useState<Rack | null>(null);
+  const [patterns, setPatterns] = useState<CartonPattern[]>([]);
+  const [owners, setOwners] = useState(new Map<string, string>());
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const load = async () => {
+    const r = await db.racks.get(rackId);
+    if (!r) return go('#/db');
+    setRack(r);
+    setPatterns((await db.patterns.toArray()).sort((a, b) => a.name.localeCompare(b.name)));
+    const m = new Map<string, string>();
+    for (const o of await db.racks.toArray()) if (o.id !== rackId) for (const c of o.codes) m.set(c, o.name);
+    setOwners(m);
+  };
+  useEffect(() => void load(), [rackId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const attach = async (raw: string, label?: string) => {
+    const c = lookupKey(raw);
+    if (!c || !rack) return;
+    if (rack.codes.includes(c)) return info('Ta etykieta już jest na tym regale');
+    const other = await db.racks.where('codes').equals(c).first();
+    if (other && !(await confirm('Kod jest na innym regale', `${c} należy do „${other.name}”. Przenieść na „${rack.name}”?`, 'Przenieś'))) return;
+    await db.transaction('rw', db.racks, async () => {
+      if (other) await db.racks.update(other.id, { codes: other.codes.filter((x) => x !== c), updatedAt: nowIso() });
+      await db.racks.update(rack.id, { codes: [...rack.codes, c], names: label ? { ...rack.names, [c]: label } : rack.names, updatedAt: nowIso() });
+    });
+    feedback('ok');
+    setCode('');
+    setName('');
+    await load();
+  };
+  const detach = async (c: string) => {
+    if (!rack) return;
+    const { [c]: _, ...names } = rack.names;
+    await db.racks.update(rack.id, { codes: rack.codes.filter((x) => x !== c), names, updatedAt: nowIso() });
+    await load();
+  };
+  const rename = async () => {
+    const a = await ask({ title: 'Zmień nazwę regału', input: { label: 'Nazwa', value: rack!.name }, buttons: [{ id: 'no', label: 'Anuluj' }, { id: 'ok', label: 'Zapisz', kind: 'primary' }] });
+    if (a.id === 'ok' && a.value?.trim()) {
+      await db.racks.update(rack!.id, { name: a.value.trim(), updatedAt: nowIso() });
+      await load();
+    }
+  };
+  const remove = async () => {
+    if (!(await confirm(`Usunąć ${rack!.name}?`, 'Etykiety zostaną odpięte. Zapisane wpisy się nie zmienią.', 'Usuń', true))) return;
+    await db.racks.delete(rack!.id);
+    go('#/db');
+  };
+
+  // Scanning on this screen attaches the label to the rack.
+  useScan((rs) => {
+    const p = classify(rs.raw, rs.source, { replacement: app.settings.replacement, separatorsOk: true }, rs.format).parsed;
+    const c = labelOf(p).codes[0];
+    if (p.kind === 'error' || !c) return void feedback('error');
+    void attach(c, patterns.find((x) => x.code === lookupKey(c))?.name);
+  });
+
+  if (!rack) return <Screen title="Regał" back="#/db">Ładowanie…</Screen>;
+  const pname = new Map(patterns.map((p) => [p.code, p.name]));
+  return (
+    <Screen title={rack.name} back="#/db" actions={<button className="plain" onClick={() => void rename()}>Zmień nazwę</button>}>
+      <h2>Etykiety na regale ({rack.codes.length})</h2>
+      <ul className="rows" data-testid="rack-codes">
+        {rack.codes.map((c) => (
+          <li key={c}>
+            <b className="mono">{c}</b> {rack.names[c] ?? pname.get(c) ?? ''} <button className="link" onClick={() => void detach(c)}>odepnij</button>
+          </li>
+        ))}
+      </ul>
+      {!rack.codes.length && <p className="muted small">Brak etykiet. Zeskanuj je skanerem, wpisz poniżej albo zaznacz wzorce kartonów.</p>}
+
+      <h2>Dodaj etykietę</h2>
+      <p className="hint">Zeskanuj kod skanerem (dodaje się sam) albo wpisz go ręcznie.</p>
+      <div className="row2">
+        <label className="field"><span>Kod</span><input inputMode="text" value={code} onChange={(e) => setCode(e.target.value)} data-testid="rack-code" /></label>
+        <label className="field"><span>Nazwa (opcjonalnie)</span><input value={name} onChange={(e) => setName(e.target.value)} data-testid="rack-name" /></label>
+      </div>
+      <button className="primary wide" disabled={!code.trim()} onClick={() => void attach(code, name.trim() || undefined)}>Przypnij do {rack.name}</button>
+
+      {patterns.length > 0 && (
+        <>
+          <h2>Wzorce kartonów</h2>
+          {patterns.map((p) => (
+            <label className="check-inline" key={p.id}>
+              <input type="checkbox" checked={rack.codes.includes(p.code)} onChange={(e) => void (e.target.checked ? attach(p.code, p.name) : detach(p.code))} />
+              <span>{p.name} <span className="small muted mono">{p.code}</span>{owners.get(p.code) ? <span className="small muted"> · na: {owners.get(p.code)}</span> : null}</span>
+            </label>
+          ))}
+        </>
+      )}
+      <button className="danger wide" onClick={() => void remove()}>Usuń regał</button>
+    </Screen>
+  );
+}
