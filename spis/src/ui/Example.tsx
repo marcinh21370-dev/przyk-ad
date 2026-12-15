@@ -118,8 +118,8 @@ export function Example() {
         <li>Masa całości <i>12</i> → wynik „1000 ± 13 szt. (szacunek; U orientacyjna)” → <b>Zapisz</b>.</li>
         <li>Na kolejnej półce aplikacja podsunie tę próbkę: ważysz tylko całość.</li>
       </Step>
-      <Step n={10} title="Karton w połowie pełny — wzorzec kartonu" does="Wzorzec to zdjęcie etykiety kartonu i jej dane: sztuk w pełnym kartonie, masa 1 sztuki, tara. Po zeskanowaniu kodu kartonu widać etykietę, a „Waga z wzorca” liczy sztuki bez wysypywania: (masa kartonu − tara) ÷ masa 1 szt. Tarę można zmienić przy ważeniu." needs="wzorzec (Ekran główny → Wzorce kartonów → Dodaj: zdjęcie etykiety, kod odczyta się sam); waga w ustawieniach spisu.">
-        <li>Wzorce kartonów → <b>Dodaj wzorzec</b> → zdjęcie etykiety → sztuk <i>200</i>, masa 1 szt. <i>24,36</i> g, tara <i>247,6</i> g → <b>Zapisz</b>.</li>
+      <Step n={10} title="Karton w połowie pełny — wzorzec kartonu" does="Wzorzec to zdjęcie etykiety kartonu i jej dane: sztuk w pełnym kartonie, masa 1 sztuki, tara. Po zeskanowaniu kodu kartonu widać etykietę, a „Waga z wzorca” liczy sztuki bez wysypywania: (masa kartonu − tara) ÷ masa 1 szt. Tarę można zmienić przy ważeniu." needs="wzorzec (Ekran główny → Baza danych → Wzorce kartonów → Dodaj: zdjęcie etykiety, kod odczyta się sam); waga w ustawieniach spisu.">
+        <li>Baza danych → Wzorce kartonów → <b>Dodaj wzorzec</b> → zdjęcie etykiety → sztuk <i>200</i>, masa 1 szt. <i>24,36</i> g, tara <i>247,6</i> g → <b>Zapisz</b>.</li>
         <li>Przy liczeniu zeskanuj kod kartonu → karta z etykietą → <b>Pełny karton: 200</b> albo <b>Waga z wzorca</b>.</li>
         <li>Wpisz masę kartonu, np. <i>2683,6</i> g → „= 100 szt.” → <b>Zapisz</b>.</li>
       </Step>

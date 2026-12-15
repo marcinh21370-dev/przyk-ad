@@ -1,8 +1,8 @@
 import Dexie from 'dexie';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type { CartonPattern, Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
+import type { CartonPattern, Rack, Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
 import { lookupKey } from '../core/gtin';
-import { closedLocations, commit, db, findCounted, inForce, locationRecords, lookup, nowIso, sessionRange, uuid } from '../db';
+import { closedLocations, commit, db, rackOf, findCounted, inForce, locationRecords, lookup, nowIso, sessionRange, uuid } from '../db';
 import { classify, labelFromDi, labelOf, type Label, type Scan } from '../core/scan';
 import { itemInfo as loadItem, labelQtyBase, resolveItem, uniqueIdOf, type ItemInfo } from '../data/items';
 import { add, checkQty, div, fmt, isCountable, isExpression, parseDecimal, pl, q, sub, toDecimal, unitLabel, type Q } from '../core/qty';
@@ -53,6 +53,8 @@ interface St {
   locCounts: number; locRecords: number; lastTs: string | null; camera: boolean;
   /** Counts in force in the current location, shown so the location can be checked at a glance. */
   locEntries: Entry[];
+  /** Racks from the database that have labels (read only here). */
+  racks: Rack[];
   names: Map<string, string>; asking: boolean;
 }
 
@@ -74,6 +76,9 @@ export async function findLocation(inv: Inventory, text: string): Promise<Loc | 
   if (pre && code.startsWith(pre) && code.length > pre.length) return { inventoryId: inv.id, code, name: '', type: '', owner: '', unlisted: inv.locationCount > 0 };
   return null;
 }
+
+/** A rack from the database used as the location. */
+const rackLocation = (inv: Inventory, r: Rack): Loc => ({ inventoryId: inv.id, code: r.name.toUpperCase(), name: 'regał z bazy danych', type: 'regał', owner: '' });
 
 /** A location typed by hand (a rack marked with words, no label): accepted as it is, marked as off the list. */
 const typedLocation = (inv: Inventory, text: string): Loc => ({ inventoryId: inv.id, code: text.trim().toUpperCase(), name: '', type: '', owner: '', unlisted: true });
@@ -144,8 +149,10 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       // Closed, or imported from another device (DAN-5): read only.
       if (session.status !== 'open' || session.deviceId !== appRef.current.settings.deviceId) return go(`#/summary/${sessionId}`);
       const inv = (await db.inventories.get(session.inventoryId))!;
-      const loc = session.currentLocation ? (await findLocation(inv, session.currentLocation)) ?? typedLocation(inv, session.currentLocation) : null;
-      S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, locEntries: [], lastTs: null, camera: false, names: new Map(), asking: false };
+      const racks = (await db.racks.toArray()).filter((r) => r.codes.length).sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true }));
+      const rackLoc = racks.find((r) => r.name.toUpperCase() === session.currentLocation);
+      const loc = session.currentLocation ? (await findLocation(inv, session.currentLocation)) ?? (rackLoc ? rackLocation(inv, rackLoc) : typedLocation(inv, session.currentLocation)) : null;
+      S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, locEntries: [], racks, lastTs: null, camera: false, names: new Map(), asking: false };
       await refresh();
       bump();
       if (!session.scannerCheck) await scannerCheck(); // SKN-11 at session start
@@ -181,7 +188,10 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     }
     // D7: the full code in the master file wins over a DI interpretation
     if (scan.parsed.kind === 'di' && (await lookup(s.inv.id, scan.data)).length) scan.parsed = { kind: 'text', text: scan.data };
-    if (!s.loc) return say('error', 'Najpierw lokalizacja');
+    // Racks database: an item assigned to another rack is not counted here; the message names its rack.
+    const rack = await rackOf(labelOf(scan.parsed).codes);
+    if (!s.loc) return say('error', rack ? `Najpierw lokalizacja — to jest z regału „${rack.name}”` : 'Najpierw lokalizacja');
+    if (rack && rack.name.toUpperCase() !== s.loc.code) return say('error', `To jest z regału „${rack.name}”. Ustaw ${rack.name} i zeskanuj ponownie.`);
     if (scan.parsed.kind === 'di') return onDiField(scan, scan.parsed);
     if (isDirty(p)) return say('error', 'Zapisz albo anuluj bieżący wpis');
     await start(scan, labelOf(scan.parsed));
@@ -682,7 +692,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     const used = (await db.entries.where('[sessionId+locationCode]').between([s.session.id, Dexie.minKey], [s.session.id, Dexie.maxKey]).uniqueKeys()).map((k) => (k as unknown as string[])[1]);
     const names = new Map(list.map((l) => [l.code, l.name]));
     const status = (c: string) => (s.closed.get(c) === 'loc_empty' ? 'pusta' : s.closed.get(c) ? 'zakończona' : used.includes(c) ? 'w toku' : '');
-    const codes = [...new Set([...used, ...list.map((l) => l.code)])];
+    const codes = [...new Set([...used, ...s.racks.map((r) => r.name.toUpperCase()), ...list.map((l) => l.code)])];
     const a = await ask({ title: 'Wybierz albo wpisz lokalizację', render: (done) => <Picker list={codes.map((c) => ({ key: c, label: c, sub: [names.get(c), status(c)].filter(Boolean).join(' · ') }))} done={done} allowFree />, buttons: [{ id: 'cancel', label: 'Anuluj' }] });
     if (a.id !== 'pick' || !a.value) return;
     await onLocation((await findLocation(s.inv, a.value)) ?? typedLocation(s.inv, a.value));
@@ -944,6 +954,14 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         <div className="small muted">LOKALIZACJA</div>
         <div className="loc-code" data-testid="location">{s.loc ? s.loc.code : 'Zeskanuj lokalizację'}</div>
         {!s.loc && <button className="link" onClick={() => run(pickLocation)}>lub wpisz / wybierz z listy</button>}
+        {s.racks.length > 0 && (
+          <details className="racks">
+            <summary>Regały z bazy ({s.racks.length})</summary>
+            <div className="row3">
+              {s.racks.map((r) => <button key={r.id} className={s.loc?.code === r.name.toUpperCase() ? 'on' : ''} onClick={() => run(() => onLocation(rackLocation(s.inv, r)))}>{r.name}</button>)}
+            </div>
+          </details>
+        )}
         {s.loc && (s.loc.name || s.loc.unlisted) && <div className="small">{s.loc.name}{s.loc.unlisted ? ' (spoza listy)' : ''}</div>}
         {list2.length > 0 && <button className="link" onClick={() => run(showList2)}>Lista do przeliczenia (runda 2)</button>}
       </section>

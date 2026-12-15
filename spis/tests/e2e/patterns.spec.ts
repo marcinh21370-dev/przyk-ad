@@ -41,7 +41,8 @@ function labelPng(code: string) {
 
 test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan → etykieta i wzorzec → waga z wzorca minus tara, tara edytowalna', async ({ page }) => {
   await page.goto('./');
-  await page.getByRole('button', { name: 'Wzorce kartonów' }).click();
+  await page.getByRole('button', { name: 'Baza danych' }).click();
+  await page.getByRole('button', { name: /Wzorce kartonów/ }).click();
   await page.getByRole('button', { name: 'Dodaj wzorzec' }).click();
   await page.getByTestId('pat-photo').setInputFiles({ name: 'etykieta.png', mimeType: 'image/png', buffer: labelPng('2000000137254') });
   await expect(page.getByTestId('pat-code')).toHaveValue('2000000137254', { timeout: 20_000 });

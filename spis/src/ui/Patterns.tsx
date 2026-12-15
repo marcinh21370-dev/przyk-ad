@@ -98,7 +98,7 @@ export function Patterns() {
   }
 
   return (
-    <Screen title="Wzorce kartonów" back="#/">
+    <Screen title="Wzorce kartonów" back="#/db">
       <p className="hint">Wzorzec to zdjęcie etykiety kartonu z jej danymi. Przy liczeniu zeskanuj kod kartonu: zobaczysz etykietę, a „Waga z wzorca” przeliczy masę na sztuki bez wysypywania (masa brutto − tara) ÷ masa 1 szt.</p>
       <button className="primary wide" onClick={() => setForm(empty())}>Dodaj wzorzec</button>
       <ul className="list">

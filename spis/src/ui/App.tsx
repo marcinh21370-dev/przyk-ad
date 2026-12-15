@@ -16,6 +16,7 @@ import { PrintForm, PrintSession } from './Print';
 import { Vision } from './Vision';
 import { Example } from './Example';
 import { Patterns } from './Patterns';
+import { Database, RackEdit } from './Database';
 
 /** SKN-3: the field that received the first characters of a scan gets its value back (React sees an input event). */
 function snapshot(t: EventTarget | null): Snapshot | null {
@@ -97,6 +98,8 @@ export function App() {
         : page === 'diag' ? <Diag />
         : page === 'example' ? <Example />
         : page === 'patterns' ? <Patterns />
+        : page === 'db' && id ? <RackEdit key={id} rackId={id} />
+        : page === 'db' ? <Database />
         : <Home />}
       <DialogHost />
     </Ctx.Provider>

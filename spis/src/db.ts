@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { CartonPattern, DeviceSettings, Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from './types';
+import type { CartonPattern, Rack, DeviceSettings, Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from './types';
 import { lookupKey } from './core/gtin';
 import type { Hit } from './core/resolve';
 
@@ -13,6 +13,7 @@ export class SpisDB extends Dexie {
   kv!: Table<{ key: string; value: unknown }, string>;
   photos!: Table<Photo, string>;
   patterns!: Table<CartonPattern, string>;
+  racks!: Table<Rack, string>;
 
   constructor() {
     // DAN-2: a write is confirmed only after it is flushed to disk.
@@ -28,6 +29,7 @@ export class SpisDB extends Dexie {
     });
     this.version(2).stores({ photos: 'id, sessionId' }); // XR-4
     this.version(3).stores({ patterns: 'id, &code' }); // carton patterns, keyed by the normalised code (lookupKey)
+    this.version(4).stores({ racks: 'id, &name, *codes' }); // racks and the codes that belong on them
   }
 }
 
@@ -59,6 +61,9 @@ export async function commit(entries: Entry[], sessionPatch?: Partial<Session> &
     if (sessionPatch) await db.sessions.update(sessionPatch.id, sessionPatch);
   });
 }
+
+/** The rack (from the database) a code belongs to, if any. */
+export const rackOf = (codes: string[]) => db.racks.where('codes').anyOf(codes.map(lookupKey)).first();
 
 export async function lookup(inventoryId: string, code: string): Promise<Hit[]> {
   const k = `${inventoryId}|${lookupKey(code)}`;
