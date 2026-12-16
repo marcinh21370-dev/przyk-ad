@@ -5,7 +5,9 @@ import { parseAliases, parseItems, parseLocations, type ImportReport } from '../
 import { exportPackage, importPackage, importSessions, localTime, share } from '../data/io';
 import { decodeText } from '../core/csv';
 import { div, parseDecimal, pl, q, toDecimal } from '../core/qty';
-import { confirm, go, info, Screen, useApp } from './common';
+import { ask, confirm, go, info, Screen, useApp } from './common';
+import { QrShow } from './JoinCode';
+import { toChunks } from '../data/qr';
 import { IosInstall, iosTab } from './Home';
 import { applyUpdate, updateReady } from './update';
 
@@ -124,6 +126,27 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
     }
   };
 
+  const showCode = async () => {
+    const chunks = toChunks((await exportPackage(inv.id, undefined, true)).text);
+    await ask({ title: 'Kod dołączenia do spisu', text: 'Pracownik: ekran główny → „Dołącz do spisu (kod)” → skieruj aparat na ten kod. Kod zawiera kartotekę, lokalizacje, regały i wzorce (bez zdjęć) — bez żadnych wpisów.',
+      render: () => <QrShow chunks={chunks} />, buttons: [{ id: 'x', label: 'Zamknij', kind: 'primary' }] });
+  };
+
+  const removeInventory = async () => {
+    if (!(await confirm(`Usunąć spis „${inv.name}”?`, 'Usuwa z tego telefonu spis, jego sesje i wszystkie wpisy. Tego nie da się cofnąć — jeśli wpisy są potrzebne, najpierw wyeksportuj JSON.', 'Usuń spis', true))) return;
+    const ids = (await db.sessions.where('inventoryId').equals(inv.id).toArray()).map((x) => x.id);
+    await db.transaction('rw', [db.inventories, db.sessions, db.items, db.locations, db.profile, db.entries, db.photos], async () => {
+      await db.entries.where('sessionId').anyOf(ids).delete();
+      await db.photos.where('sessionId').anyOf(ids).delete();
+      await db.profile.where('inventoryId').equals(inv.id).delete();
+      await db.items.where('inventoryId').equals(inv.id).delete();
+      await db.locations.where('inventoryId').equals(inv.id).delete();
+      await db.sessions.where('inventoryId').equals(inv.id).delete();
+      await db.inventories.delete(inv.id);
+    });
+    go('#/');
+  };
+
   const reloadPackage = async (f?: File) => {
     const text = await readFile(f);
     if (text === null) return;
@@ -226,7 +249,8 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
             <label className="button">lokalizacje.csv<input type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void importLocations(e.target.files?.[0]).finally(() => (e.target.value = ''))} data-testid="file-locations" /></label>
           </div>
           {report && <Report {...report} />}
-          <button className="wide" onClick={() => void sharePackage()}>Eksportuj pakiet spisu (dla kolejnych urządzeń)</button>
+          <button className="primary wide" onClick={() => void showCode()} data-testid="gen-code">Generuj kod (dołączanie pracowników)</button>
+          <button className="wide" onClick={() => void sharePackage()}>Eksportuj pakiet spisu (plik)</button>
         </>
       ) : (
         <label className="button wide">Wczytaj nowszy pakiet spisu<input type="file" accept=".json,application/json" hidden onChange={(e) => void reloadPackage(e.target.files?.[0])} /></label>
@@ -262,6 +286,7 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
         {inv.coordinator && <button onClick={() => setCfg({ ...cfg, reelTypes: [...cfg.reelTypes, { id: uuid(), name: '', hub: '' }] })}>Dodaj typ rolki</button>}
       </div>
       {inv.coordinator && <button className="primary wide" onClick={() => void saveCfg()}>Zapisz ustawienia spisu</button>}
+      <button className="danger wide" onClick={() => void removeInventory()}>Usuń spis z tego telefonu</button>
     </Screen>
   );
 }

@@ -128,13 +128,13 @@ export async function exportCsv(sessionId: string) {
  * DAN-9: package for devices joining the inventory. Never contains counts; the round-2 package adds only
  * the list of whole locations to recount (section 3: nothing else from round 1).
  */
-export async function exportPackage(inventoryId: string, round2?: string[]) {
+export async function exportPackage(inventoryId: string, round2?: string[], noPhotos = false) {
   if (round2) await db.inventories.update(inventoryId, { round2Locations: round2 });
   const inv = (await db.inventories.get(inventoryId))!;
   const items = (await db.items.where('inventoryId').equals(inventoryId).toArray()).map(({ aliasKeys: _, ...it }) => it);
   const locations = await db.locations.where('inventoryId').equals(inventoryId).toArray();
   const { coordinator: _c, round2Locations: _r, ...inventory } = inv;
-  const payload: PackagePayload = { inventory: round2 ? { ...inventory, round2Locations: round2 } : inventory, round: round2 ? 2 : 1, items, patterns: await db.patterns.toArray(), racks: await db.racks.toArray(), locations };
+  const payload: PackagePayload = { inventory: round2 ? { ...inventory, round2Locations: round2 } : inventory, round: round2 ? 2 : 1, items, patterns: (await db.patterns.toArray()).map((p) => (noPhotos ? { ...p, photo: undefined } : p)), racks: await db.racks.toArray(), locations };
   const { text, sha256 } = await wrapJson('spis-pakiet', payload);
   return { text, sha256, filename: `pakiet${round2 ? '_runda2' : ''}_${fileBase(inv)}.json` };
 }

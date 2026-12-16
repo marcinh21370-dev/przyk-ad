@@ -86,7 +86,7 @@ Pierwsze otwarcie musi być online. Potem aplikacja działa w całości bez siec
 1. **Nowy spis**: nazwa, pole spisowe, cut-off, zespół, osoba materialnie odpowiedzialna.
 2. Opcjonalnie wczytaj `kartoteka.csv`, `aliasy.csv` i `lokalizacje.csv` (bez ilości). Sprawdź raport importu.
 3. **Ustawienia spisu**: prefiks etykiet lokalizacji (domyślnie `L-`), prefiks numerów inwentarzowych, **wagi** (działka d, a jeśli jest świadectwo wzorcowania — niepewność standardowa u = U/2) i **typy rolek** (zmierzona średnica piasty).
-4. **Eksportuj pakiet spisu** i przekaż plik pozostałym urządzeniom. Na nich: **Dołącz (pakiet spisu)**.
+4. **Generuj kod**: telefon koordynatora pokazuje kod QR (kilka części, zmieniają się same). Na pozostałych telefonach: **Dołącz do spisu (kod)** i aparat na kod. Bez aparatu: **Eksportuj pakiet spisu (plik)** i w oknie „Dołącz” → **Plik pakietu**.
 
 **Start sesji**
 1. Wybierz spis → wpisz osobę lub zespół → **Rozpocznij sesję**.

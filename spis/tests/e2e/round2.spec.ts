@@ -57,6 +57,7 @@ test('P6 runda 2: raport → pakiet rundy 2 → sesja na drugim urządzeniu → 
   const ctxB = await browser.newContext();
   const b = await ctxB.newPage();
   await b.goto('./');
+  await b.getByRole('button', { name: 'Dołącz do spisu (kod)' }).click();
   await b.getByTestId('home-file-package').setInputFiles(json(pkg));
   await expect(b.getByRole('button', { name: '2 — kontrola na ślepo' })).toHaveAttribute('aria-pressed', 'true');
   await startSession(b, { mode: 'b', check: 'scan', person: 'Kontroler' });
@@ -134,6 +135,7 @@ test('AK-12: eksport JSON → import na czystym urządzeniu → dane identyczne;
   const b = await ctxB.newPage();
   for (const expected of ['sesje 1, nowe wpisy 3, już były 0', 'sesje 1, nowe wpisy 0, już były 3']) {
     await b.goto('./');
+    await b.getByRole('button', { name: 'Dołącz do spisu (kod)' }).click();
     await b.getByTestId('home-file-sessions').setInputFiles(json(file));
     await expect(b.getByRole('dialog', { name: 'Import sesji' })).toContainText(expected);
     await b.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
@@ -171,6 +173,7 @@ test('AK-19: eksport przed i po „Przelicz od nowa” → po imporcie obu plik�
   const b = await ctxB.newPage();
   for (const f of [before, after]) {
     await b.goto('./');
+    await b.getByRole('button', { name: 'Dołącz do spisu (kod)' }).click();
     await b.getByTestId('home-file-sessions').setInputFiles(json(f));
     await b.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
   }

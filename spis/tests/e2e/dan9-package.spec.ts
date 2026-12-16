@@ -7,7 +7,7 @@ const LOCS = 'kod;nazwa;typ;wlasciciel\nL-A01-01;Regał A;regał;\n';
 
 test('DAN-9: pakiet spisu od koordynatora → drugie urządzenie dołącza i liczy z aliasami', async ({ page, browser }) => {
   await newInventory(page, { items: ITEMS, aliases: ALIASES, locations: LOCS });
-  const pkg = await download(page, 'Eksportuj pakiet spisu (dla kolejnych urządzeń)');
+  const pkg = await download(page, 'Eksportuj pakiet spisu (plik)');
   await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
   const o = JSON.parse(pkg.text);
   expect(o.format).toBe('spis-pakiet');
@@ -17,6 +17,7 @@ test('DAN-9: pakiet spisu od koordynatora → drugie urządzenie dołącza i lic
   const other = await browser.newContext();
   const p2 = await other.newPage();
   await p2.goto('./');
+  await p2.getByRole('button', { name: 'Dołącz do spisu (kod)' }).click();
   await p2.getByTestId('home-file-package').setInputFiles({ name: pkg.name, mimeType: 'application/json', buffer: Buffer.from(pkg.text) });
   await expect(p2.getByRole('heading', { name: 'Test' })).toBeVisible();
   await expect(p2.getByText('dołączono pakietem')).toBeVisible();
@@ -29,6 +30,7 @@ test('DAN-9: pakiet spisu od koordynatora → drugie urządzenie dołącza i lic
 
   // A damaged package is refused (SHA-256).
   await p2.goto('./');
+  await p2.getByRole('button', { name: 'Dołącz do spisu (kod)' }).click();
   await p2.getByTestId('home-file-package').setInputFiles({ name: 'zly.json', mimeType: 'application/json', buffer: Buffer.from(pkg.text.replace('Śruba', 'Sruba')) });
   await expect(p2.getByRole('dialog', { name: 'Nie wczytano pakietu' })).toContainText('SHA-256');
   await other.close();

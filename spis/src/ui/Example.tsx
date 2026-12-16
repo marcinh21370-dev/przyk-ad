@@ -66,7 +66,7 @@ function Step({ n, title, does, needs, children }: { n: number; title: string; d
 
 export function Example() {
   return (
-    <Screen title="Przykład krok po kroku" back="#/">
+    <Screen title="Przykład krok po kroku" back="#/settings">
       <p>Cały spis na przykładzie <b>podkładek</b> w małym magazynie: od założenia spisu do raportu i wydruku.</p>
       <p className="hint">Kody z przykładu są na stronie „Kody testowe (druk)”: wydrukuj ją albo otwórz na drugim ekranie i skanuj kamerą. Każdy kod można też wpisać: „Kod ręcznie”.</p>
       <button className="primary wide" onClick={() => void createExample()} data-testid="create-example">Utwórz przykładowy spis (kroki 1–3 gotowe)</button>
@@ -90,7 +90,7 @@ export function Example() {
       <Step n={3} title="Ustawienia spisu i pakiet" does="Prefiksy mówią, które kody to lokalizacje i numery inwentarzowe. Wagi i typy rolek są potrzebne do liczenia wagowego i ze średnicy. Pakiet przenosi to wszystko na telefony liczących." needs="działka d wagi (z tabliczki), u ze świadectwa wzorcowania, jeśli jest (wpisz U/2); zmierzona średnica piasty rolki.">
         <li>Prefiks lokalizacji <i>L-</i>, numerów inwentarzowych <i>INV-</i>.</li>
         <li>Wagi: <i>Waga stołowa, kg, d = 0,002</i>; <i>Waga precyzyjna, g, d = 0,1</i>. Typ rolki <i>7″, piasta 60 mm</i> → <b>Zapisz ustawienia spisu</b>.</li>
-        <li><b>Eksportuj pakiet spisu</b> → wyślij plik liczącym; u nich ekran główny → <b>Dołącz (pakiet spisu)</b>.</li>
+        <li><b>Generuj kod</b> → pracownik na swoim telefonie: ekran główny → <b>Dołącz do spisu (kod)</b> → aparat na kod (bez internetu). Bez aparatu: <b>Eksportuj pakiet spisu (plik)</b>.</li>
       </Step>
 
       <h2>Liczenie</h2>
