@@ -107,10 +107,14 @@ test('Komplet dwóch detali: suma MasaR; tara wybrana z listy, nowa tara dodana 
   await page.getByTestId('pat-code').fill('2000000137254');
   await page.getByTestId('pat-name').fill('KOMPLET OP-1003-D,E');
   await page.getByTestId('pat-pcs').fill('200');
-  await page.getByTestId('pat-unitMassG').fill('12,18');
-  await page.getByTestId('pat-massR2G').fill('12,18');
+  await page.getByTestId('pat-unitMassG').fill('24,36'); // one MasaR for the whole set, as on the label
+  await expect(page.getByTestId('pat-massR2G')).toHaveCount(0);
+  for (const code of ['P_008.01.01295.07.01', 'P_008.01.01296.07.01']) {
+    await page.getByRole('button', { name: '+ Dodaj detal' }).click();
+    await page.getByTestId('part-code').last().fill(code);
+  }
   await page.getByRole('button', { name: 'Zapisz etykietę' }).click(); // no tara on the pattern
-  await expect(page.getByText('MasaR 12,18 g + 12,18 g = 24,36 g')).toBeVisible();
+  await expect(page.getByText('200 szt. · MasaR 24,36 g')).toBeVisible();
   // A second label stays only in the folder: photo + name, no data, not on any rack.
   await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
   await page.getByTestId('pat-code').fill('5901234123457');
@@ -139,7 +143,7 @@ test('Komplet dwóch detali: suma MasaR; tara wybrana z listy, nowa tara dodana 
   await expect(page.getByTestId('tara')).toHaveValue('247,6');
   await page.getByTestId('brutto').click();
   await keypad(page, '2683,6');
-  // (2683,6 − 247,6) ÷ (12,18 + 12,18) = 100 sets.
+  // (2683,6 − 247,6) ÷ 24,36 = 100 sets.
   await expect(page.getByTestId('pattern-result')).toContainText('= 100 ± 1 szt.');
   await expect(page.getByTestId('pattern-sets')).toHaveText('100 kompletów = 200 szt. detali (2 w komplecie)');
   // This box's label: MasaR 25,1 g — within ±8,3 % of 24,36 g: highlighted, counted with 25,1.
@@ -155,7 +159,7 @@ test('Komplet dwóch detali: suma MasaR; tara wybrana z listy, nowa tara dodana 
   await page.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Akceptuję' }).click();
   const [e] = await counts(page);
-  expect(e).toMatchObject({ qty: '90', inputs: { carton: '02000000137254', pattern: { unitMassG: '12.18', massR2G: '12.18', massG: '24.36', massBoxG: '27', massCheck: 'zaakceptowana różnica 10.8%', taraName: 'Karton 60×40', tara: '247.6' } } });
+  expect(e).toMatchObject({ qty: '90', inputs: { carton: '02000000137254', pattern: { unitMassG: '24.36', massG: '24.36', massBoxG: '27', massCheck: 'zaakceptowana różnica 10.8%', taraName: 'Karton 60×40', tara: '247.6' } } });
 
   // A second, full carton of the same label: the spreadsheet says 2 cartons.
   await scan(page, '2000000137254');

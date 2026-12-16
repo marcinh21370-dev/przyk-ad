@@ -10,6 +10,14 @@ import { parseLabel } from '../core/labelText';
 import { ocrText } from '../ocr';
 
 type Form = Omit<CartonPattern, 'pcs' | 'updatedAt'> & { pcs: string };
+/** The photo as the user sees it (EXIF rotation applied; OCR ignores EXIF) and at most 2400 px: phone photos are ~4000 px. */
+function upright(img: ImageBitmap) {
+  const k = Math.min(1, 2400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
 const empty = (): Form => ({ id: uuid(), code: '', name: '', pcs: '', unitMassG: '', massR2G: '', runnerMassG: '', taraG: '', note: '' });
 const num = (s: string) => s.trim().replace(',', '.');
 const g = (s?: string) => (s ? `${s.replace('.', ',')} g` : '—');
@@ -56,10 +64,11 @@ export function Patterns() {
         parts: [...(x.parts ?? []).filter((d) => d.code), ...parts.filter((c) => !x.parts?.some((d) => d.code === c)).map((code) => ({ code, name: '' }))],
       });
       setBusy('Odczyt tekstu etykiety… (pierwszy raz pobiera się czytnik, ok. 7 MB)');
-      const r = parseLabel(await ocrText(f).catch(() => ''));
+      let err = '';
+      const r = parseLabel(await ocrText(upright(img)).catch((e: Error) => ((err = e.message), '')));
       // Only empty fields are filled: what the user typed wins.
       setForm((x) => x && { ...x, name: x.name || r.name || '', pcs: x.pcs || r.pcs || '', unitMassG: x.unitMassG || r.unitMassG || '', runnerMassG: x.runnerMassG || r.runnerMassG || '', taraG: x.taraG || r.taraG || '' });
-      await info('Sprawdź odczytane dane', [ean ? `Kod: ${ean}` : 'Kodu nie odczytano — wpisz go ręcznie.', parts.length ? `Detale: ${parts.join(', ')}` : '', Object.values(r).some(Boolean) ? 'Uzupełniono puste pola z tekstu etykiety. Porównaj je z etykietą, OCR może się mylić.' : 'Tekstu etykiety nie odczytano — wpisz dane ręcznie.'].filter(Boolean).map((l) => <div key={l}>{l}</div>));
+      await info('Sprawdź odczytane dane', [ean ? `Kod: ${ean}` : 'Kodu nie odczytano — wpisz go ręcznie.', parts.length ? `Detale: ${parts.join(', ')}` : '', Object.values(r).some(Boolean) ? 'Uzupełniono puste pola z tekstu etykiety. Porównaj je z etykietą, OCR może się mylić.' : `Tekstu etykiety nie odczytano — wpisz dane ręcznie.${err && ` (${err})`}`].filter(Boolean).map((l) => <div key={l}>{l}</div>));
     } catch (e) {
       await info('Nie odczytano zdjęcia', (e as Error).message);
     }
@@ -75,8 +84,8 @@ export function Patterns() {
       // Pieces and masses are optional: a label in the folder may be just a photo; weighing needs MasaR.
       if (form.pcs.trim() && (!Number.isInteger(pcs) || pcs <= 0)) throw new Error('Sztuk w kartonie: liczba całkowita większa od 0');
       const pos = (k: string, v: string) => { if (parseDecimal(num(v)).n <= 0n) throw new Error(`${k}: liczba większa od 0`); };
-      if (form.unitMassG.trim()) pos('MasaR detalu 1', form.unitMassG);
-      else if (form.massR2G?.trim()) throw new Error('Najpierw MasaR detalu 1');
+      if (form.unitMassG.trim()) pos('MasaR', form.unitMassG);
+      else if (form.massR2G?.trim()) throw new Error('Najpierw MasaR');
       const bad = (form.parts ?? []).find((d) => d.code.trim() && !/^[PSK]_/i.test(d.code.trim()));
       if (bad) throw new Error(`Kod detalu „${bad.code}”: musi zaczynać się od P_, S_ albo K_`);
       if (form.massR2G?.trim()) pos('MasaR detalu 2', form.massR2G);
@@ -124,9 +133,10 @@ export function Patterns() {
         {text('code', 'Kod kreskowy', 'Cyfry pod kodem, np. 2000000137254. Ten kod skanujesz potem przy liczeniu.', 'numeric')}
         {text('name', 'Nazwa', 'Np. KOMPLET OP-1003-D,E biały')}
         {text('pcs', 'Sztuk w pełnym kartonie', '„Sztuk” z etykiety.', 'numeric')}
-        {text('unitMassG', 'MasaR detalu 1 [g]', '„MasaR” (masa rzeczywista) z etykiety.', 'decimal')}
-        {text('massR2G', 'MasaR detalu 2 [g] (opcjonalnie)', 'Tylko gdy w kartonie są komplety dwóch detali: ilość liczy się z sumy MasaR obu detali.', 'decimal')}
-        {text('runnerMassG', 'Masa z wlewkiem [g] (informacyjnie)', 'Np. „MasaW”. Nie jest używana do liczenia.', 'decimal')}
+        {text('unitMassG', 'MasaR [g]', '„MasaR” (masa rzeczywista) z etykiety; dla kompletu to masa całego kompletu.', 'decimal')}
+        {/* Older labels may hold a 2nd detail MasaR (summed when counting): shown only then, so it can be cleared. */}
+        {form.massR2G && text('massR2G', 'MasaR detalu 2 [g] (starsza etykieta)', 'Liczy się z sumą MasaR. Wyczyść, jeśli MasaR z etykiety dotyczy całego kompletu.', 'decimal')}
+        {text('runnerMassG', 'MasaW [g] (informacyjnie)', '„MasaW” (z wlewkiem) z etykiety. Nie jest używana do liczenia.', 'decimal')}
         {text('taraG', 'Tara domyślna [g] (opcjonalnie)', '„Tara” z etykiety. Przy ważeniu tarę wybiera się z listy albo wpisuje.', 'decimal')}
         <h2>Skład kompletu (detale)</h2>
         <p className="hint">Kody (zaczynają się od P_, S_ albo K_) i nazwy detali z ich własnych etykiet (np. żółtych), gdy kod z tej etykiety oznacza komplet kilku detali. Przy ważeniu wynik pokaże komplety i sztuki detali.</p>
