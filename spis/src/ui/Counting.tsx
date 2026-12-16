@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type { CartonPattern, Rack, Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
+import type { CartonPattern, Rack, Tare, Condition, Entry, Inventory, Item, Location, Method, Photo, ProfileRecord, Session } from '../types';
 import { lookupKey } from '../core/gtin';
 import { closedLocations, commit, db, rackOf, findCounted, inForce, locationRecords, lookup, nowIso, sessionRange, uuid } from '../db';
 import { classify, labelFromDi, labelOf, type Label, type Scan } from '../core/scan';
@@ -14,6 +14,8 @@ import { exportJson, localTime, markBackup, share } from '../data/io';
 import { feedback, type Fb } from './feedback';
 import { applyKey, ask, cleanExpr, confirm, dialogOpen, go, Keypad, prettyExpr, useApp, useScan, type RawScan } from './common';
 import { Camera } from './Camera';
+import { addTare } from './Database';
+import { patternMassG } from './Patterns';
 import { ScannerCheck } from './ScannerCheck';
 import { PhotoCount, type PhotoResult } from './PhotoCount';
 
@@ -39,6 +41,8 @@ interface Pending {
   reelPts?: ProfileRecord[];
   /** Carton pattern for the scanned code (label photo, pieces per carton, piece mass, tara); `pwScale` for its weighing. */
   pattern?: CartonPattern; pwScale?: string;
+  /** Where the weighed tara comes from: '' the pattern, a tare id from the list, 'manual' typed. */
+  taraSrc?: string;
 }
 
 const isDirty = (p: Pending | null) =>
@@ -55,6 +59,7 @@ interface St {
   locEntries: Entry[];
   /** Racks from the database that have labels (read only here). */
   racks: Rack[];
+  tares: Tare[];
   names: Map<string, string>; asking: boolean;
 }
 
@@ -152,7 +157,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       const racks = (await db.racks.toArray()).filter((r) => r.codes.length).sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true }));
       const rackLoc = racks.find((r) => r.name.toUpperCase() === session.currentLocation);
       const loc = session.currentLocation ? (await findLocation(inv, session.currentLocation)) ?? (rackLoc ? rackLocation(inv, rackLoc) : typedLocation(inv, session.currentLocation)) : null;
-      S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, locEntries: [], racks, lastTs: null, camera: false, names: new Map(), asking: false };
+      S.current = { session, inv, loc, pending: null, msg: null, recent: [], total: 0, closed: new Map(), locCounts: 0, locRecords: 0, locEntries: [], racks, tares: (await db.tares.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true })), lastTs: null, camera: false, names: new Map(), asking: false };
       await refresh();
       bump();
       if (!session.scannerCheck) await scannerCheck(); // SKN-11 at session start
@@ -439,8 +444,10 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     return { pat, rt, uD, D: d.value!, ids: pts.map((x) => x.id), r: reelCount(pat, Number(d.value), Number(rt.hub), uD) };
   }
 
-  /** Tara of the pattern (grams) in the unit of the chosen scale. */
-  const taraIn = (pt: CartonPattern, unit: 'kg' | 'g') => pl(unit === 'kg' ? toDecimal(div(parseDecimal(pt.taraG), q(1000n)))! : pt.taraG);
+  /** A tara in grams, in the unit of the chosen scale. */
+  const taraIn = (grams: string, unit: 'kg' | 'g') => (grams ? pl(unit === 'kg' ? toDecimal(div(parseDecimal(grams), q(1000n)))! : grams) : '');
+  /** Grams of the tara source picked for this weighing ('manual' has none). */
+  const taraGrams = (p: Pending) => (p.taraSrc ? st().tares.find((t) => t.id === p.taraSrc)?.grams ?? '' : p.pattern!.taraG);
 
   /** Part-full carton: (gross − tara) ÷ mass of one piece from the pattern; the tara can be changed by hand. */
   function patternOf(p: Pending) {
@@ -452,7 +459,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     const net = sub(toKg(b.value!, sc.unit), toKg(t.value!, sc.unit));
     if (net.n <= 0n) return { error: 'Masa kartonu musi być większa od tary' };
     const mu = massU(sc);
-    return { sc, b: b.value!, t: t.value!, res: mu.res, r: weighCount({ ns: 1, ms: toKg(pt.unitMassG, 'g'), us: 0, mnet: net, unet: mu.u, cv: null, returned: true }) };
+    return { sc, b: b.value!, t: t.value!, res: mu.res, r: weighCount({ ns: 1, ms: toKg(patternMassG(pt), 'g'), us: 0, mnet: net, unet: mu.u, cv: null, returned: true }) };
   }
 
   function startPatternWeight(p: Pending) {
@@ -460,7 +467,8 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     if (!sc) return say('error', 'Brak wag w ustawieniach spisu (koordynator: Ustawienia spisu → Wagi)');
     p.step = 'pweight';
     p.pwScale = sc.id;
-    p.vals = { tara: taraIn(p.pattern!, sc.unit) };
+    p.taraSrc = p.pattern!.taraG ? '' : 'manual';
+    p.vals = { tara: taraIn(p.pattern!.taraG, sc.unit) };
     p.dirty = true;
     p.field = 'brutto';
     say('info', 'Postaw karton na wadze i wpisz masę');
@@ -578,7 +586,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         return saveCount(p, {
           qty: String(x.r.n), method: 'weight', u: x.r.u,
           inputs: {
-            pattern: { id: pt.id, code: pt.code, name: pt.name, pcs: pt.pcs, unitMassG: pt.unitMassG, taraG: pt.taraG, brutto: x.b, tara: x.t, unit: x.sc!.unit, scaleId: x.sc!.id, taraEdited: x.t !== taraIn(pt, x.sc!.unit).replace(',', '.') || undefined, nRaw: x.r.nRaw },
+            pattern: { id: pt.id, code: pt.code, name: pt.name, pcs: pt.pcs, unitMassG: pt.unitMassG, massR2G: pt.massR2G, massG: patternMassG(pt), taraG: pt.taraG, taraName: p.taraSrc === 'manual' ? 'wpisana ręcznie' : p.taraSrc ? s.tares.find((t) => t.id === p.taraSrc)?.name : 'z wzorca', brutto: x.b, tara: x.t, unit: x.sc!.unit, scaleId: x.sc!.id, taraEdited: (p.taraSrc !== 'manual' && x.t !== taraIn(taraGrams(p), x.sc!.unit).replace(',', '.')) || undefined, nRaw: x.r.nRaw },
             uc: { ind: x.r.ind }, uNote: x.r.note, uRes: x.res || undefined,
           },
         });
@@ -878,12 +886,22 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         <div className="row2">
           {field('brutto', `Karton z zawartością [${unitOf}]`, 'brutto')}
           <label className="field"><span>Waga</span>
-            <select value={p!.pwScale} onChange={(e) => { const w = s!.inv.config.scales.find((v) => v.id === e.target.value)!; p!.pwScale = w.id; p!.vals.tara = taraIn(pt, w.unit); bump(); }}>{scaleOpts}</select>
+            <select value={p!.pwScale} onChange={(e) => { const w = s!.inv.config.scales.find((v) => v.id === e.target.value)!; p!.pwScale = w.id; if (p!.taraSrc !== 'manual') p!.vals.tara = taraIn(taraGrams(p!), w.unit); bump(); }}>{scaleOpts}</select>
           </label>
         </div>
-        {field('tara', `Tara — pusty karton [${unitOf}] (z wzorca: ${pl(pt.taraG)} g; zmień, jeśli karton jest inny)`, 'tara')}
+        <div className="row2">
+          <label className="field"><span>Tara (opakowanie)</span>
+            <select value={p!.taraSrc} data-testid="tara-pick" onChange={(e) => { p!.taraSrc = e.target.value; if (e.target.value !== 'manual') p!.vals.tara = taraIn(taraGrams(p!), unitOf); p!.field = e.target.value === 'manual' ? 'tara' : 'brutto'; bump(); }}>
+              {pt.taraG && <option value="">z wzorca — {pl(pt.taraG)} g</option>}
+              {s!.tares.map((t) => <option key={t.id} value={t.id}>{t.name} — {pl(t.grams)} g</option>)}
+              <option value="manual">wpisz ręcznie</option>
+            </select>
+          </label>
+          <button onClick={() => void addTare().then(async (t) => { if (!t) return; s!.tares = [...s!.tares, t]; p!.taraSrc = t.id; p!.vals.tara = taraIn(t.grams, unitOf); bump(); })}>+ Dodaj tarę</button>
+        </div>
+        {field('tara', `Tara [${unitOf}]`, 'tara')}
         <div className={`preview ${x.error ? 'err' : ''}`} data-testid="pattern-result">{x.error ?? `= ${estimateText(String(x.r!.n), unit, x.r!.u, x.r!.note ? [x.r!.note] : [])}`}</div>
-        <div className="small muted">({'masa kartonu'} − tara) ÷ {pl(pt.unitMassG)} g{!x.error && ` · przed zaokrągleniem ${x.r!.nRaw.replace('.', ',')}`}</div>
+        <div className="small muted">({'masa kartonu'} − tara) ÷ {pt.massR2G ? `(${pl(pt.unitMassG)} + ${pl(pt.massR2G)}) = ${pl(patternMassG(pt))}` : pl(pt.unitMassG)} g MasaR{!x.error && ` · przed zaokrągleniem ${x.r!.nRaw.replace('.', ',')}`}</div>
         <Keypad onKey={onKey} />
       </>
     );
@@ -1000,7 +1018,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
               {p.pattern.photo && <img src={p.pattern.photo} alt="Etykieta kartonu" />}
               <div>
                 <b>{p.pattern.name}</b>
-                <div className="small">Pełny karton: <b>{p.pattern.pcs} szt.</b> · 1 szt.: {pl(p.pattern.unitMassG)} g{p.pattern.runnerMassG ? ` (z wlewkiem ${pl(p.pattern.runnerMassG)} g)` : ''} · tara: {pl(p.pattern.taraG)} g</div>
+                <div className="small">Pełny karton: <b>{p.pattern.pcs} szt.</b> · MasaR: {p.pattern.massR2G ? `${pl(p.pattern.unitMassG)} + ${pl(p.pattern.massR2G)} = ${pl(patternMassG(p.pattern))}` : pl(p.pattern.unitMassG)} g{p.pattern.runnerMassG ? ` (z wlewkiem ${pl(p.pattern.runnerMassG)} g)` : ''} {p.pattern.taraG ? ` · tara: ${pl(p.pattern.taraG)} g` : ''}</div>
                 {p.pattern.note && <div className="small muted">{p.pattern.note}</div>}
               </div>
             </div>

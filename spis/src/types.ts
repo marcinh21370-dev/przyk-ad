@@ -128,7 +128,8 @@ export interface Photo { id: string; sessionId: string; entryId: string; ts: str
  * Carton pattern from a production label (photo + data): pieces per full carton, mass of one piece and the
  * empty carton (tara), so a part-full carton is counted by weight without pouring it out. Masses in grams.
  */
-export interface CartonPattern { id: string; code: string; name: string; pcs: number; unitMassG: string; runnerMassG?: string; taraG: string; note?: string; photo?: string; updatedAt: string }
+/** unitMassG = MasaR of the (first) detail; massR2G = MasaR of the second detail when the carton holds sets of two. taraG may be empty: tara is then picked from the list. */
+export interface CartonPattern { id: string; code: string; name: string; pcs: number; unitMassG: string; massR2G?: string; runnerMassG?: string; taraG: string; note?: string; photo?: string; updatedAt: string }
 
 /** Rack from the protected database: the codes (labels) that belong on it. Changed only in „Baza danych”. */
 export interface Rack { id: string; name: string; codes: string[]; names: Record<string, string>; updatedAt: string }
@@ -145,3 +146,6 @@ export interface DeviceSettings {
   vibrate: boolean;
   theme: 'auto' | 'light' | 'dark';
 }
+
+/** A named empty-container mass (carton, box, crate) picked when weighing. */
+export interface Tare { id: string; name: string; grams: string; updatedAt: string }

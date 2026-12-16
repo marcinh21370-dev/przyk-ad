@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { CartonPattern, Rack } from '../types';
+import type { CartonPattern, Rack, Tare } from '../types';
+import { parseDecimal, pl } from '../core/qty';
 import { db, nowIso, uuid } from '../db';
 import { classify, labelOf } from '../core/scan';
 import { lookupKey } from '../core/gtin';
@@ -7,12 +8,33 @@ import { Camera } from './Camera';
 import { ask, confirm, go, info, Screen, useApp, useScan } from './common';
 import { feedback } from './feedback';
 
+/** Asks for a new tare (name + grams) and saves it to the list. */
+export async function addTare(): Promise<Tare | undefined> {
+  const a = await ask({ title: 'Nowa tara', input: { label: 'Nazwa', placeholder: 'np. karton 60×40' }, buttons: [{ id: 'no', label: 'Anuluj' }, { id: 'ok', label: 'Dalej', kind: 'primary' }] });
+  const name = a.value?.trim();
+  if (a.id !== 'ok' || !name) return;
+  if (await db.tares.where('name').equals(name).count()) return void info('Taka tara już jest', name);
+  const b = await ask({ title: `Tara „${name}”`, input: { label: 'Masa pustego opakowania [g]', placeholder: 'np. 247,6' }, buttons: [{ id: 'no', label: 'Anuluj' }, { id: 'ok', label: 'Zapisz', kind: 'primary' }] });
+  if (b.id !== 'ok') return;
+  const grams = (b.value ?? '').trim().replace(',', '.');
+  let ok = false;
+  try { ok = parseDecimal(grams).n > 0n; } catch { /* not a number */ }
+  if (!ok) return void info('Tara: liczba gramów większa od 0', b.value);
+  const t: Tare = { id: uuid(), name, grams, updatedAt: nowIso() };
+  await db.tares.add(t);
+  return t;
+}
+
 const SEED = ['Regał 1', 'Regał 2', 'Regał 3', 'Regał 4', 'Regał 5'];
 
 /** The protected database: racks with the labels that belong on them, and carton patterns. Counting only reads it. */
 export function Database() {
   const [racks, setRacks] = useState<Rack[]>([]);
-  const load = async () => setRacks((await db.racks.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true })));
+  const [tares, setTares] = useState<Tare[]>([]);
+  const load = async () => {
+    setRacks((await db.racks.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true })));
+    setTares((await db.tares.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true })));
+  };
   useEffect(() => {
     void (async () => {
       // First visit: the racks of this warehouse; deleting them later does not bring them back.
@@ -52,6 +74,14 @@ export function Database() {
       <button className="wide" onClick={() => void add()}>Dodaj regał</button>
       <h2>Wzorce kartonów</h2>
       <button className="wide" onClick={() => go('#/patterns')}>Wzorce kartonów (zdjęcia etykiet, sztuki, masy, tara)</button>
+      <h2>Tary</h2>
+      <p className="hint">Masy pustych opakowań. Przy ważeniu wybiera się je z listy.</p>
+      <ul className="rows" data-testid="tares">
+        {tares.map((t) => (
+          <li key={t.id}>{t.name} — <b>{pl(t.grams)} g</b> <button className="link" onClick={() => void (async () => { if (await confirm(`Usunąć tarę „${t.name}”?`, 'Zapisane wpisy się nie zmienią.', 'Usuń', true)) { await db.tares.delete(t.id); await load(); } })()}>usuń</button></li>
+        ))}
+      </ul>
+      <button className="wide" onClick={() => void addTare().then(load)}>Dodaj tarę</button>
     </Screen>
   );
 }

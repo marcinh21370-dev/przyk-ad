@@ -1,4 +1,4 @@
-import type { CartonPattern, Rack, Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from '../types';
+import type { CartonPattern, Rack, Tare, Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from '../types';
 import { METHOD_LABEL } from '../types';
 import { db, nowIso, openSession } from '../db';
 import { planMerge } from '../core/merge';
@@ -10,7 +10,7 @@ import { pl } from '../core/qty';
 import { lookupKey } from '../core/gtin';
 
 export interface SessionExport { exportedAt: string; inventory: Inventory; sessions: Session[]; entries: Entry[]; profile: ProfileRecord[]; photos?: Photo[] }
-export interface PackagePayload { inventory: Omit<Inventory, 'coordinator'>; round: 1 | 2; items: Omit<Item, 'aliasKeys'>[]; locations: Location[]; patterns?: CartonPattern[]; racks?: Rack[] }
+export interface PackagePayload { inventory: Omit<Inventory, 'coordinator'>; round: 1 | 2; items: Omit<Item, 'aliasKeys'>[]; locations: Location[]; patterns?: CartonPattern[]; racks?: Rack[]; tares?: Tare[] }
 
 export async function share(data: BlobPart, filename: string, type: string): Promise<'shared' | 'downloaded'> {
   const file = new File([data], filename, { type });
@@ -134,7 +134,7 @@ export async function exportPackage(inventoryId: string, round2?: string[], noPh
   const items = (await db.items.where('inventoryId').equals(inventoryId).toArray()).map(({ aliasKeys: _, ...it }) => it);
   const locations = await db.locations.where('inventoryId').equals(inventoryId).toArray();
   const { coordinator: _c, round2Locations: _r, ...inventory } = inv;
-  const payload: PackagePayload = { inventory: round2 ? { ...inventory, round2Locations: round2 } : inventory, round: round2 ? 2 : 1, items, patterns: (await db.patterns.toArray()).map((p) => (noPhotos ? { ...p, photo: undefined } : p)), racks: await db.racks.toArray(), locations };
+  const payload: PackagePayload = { inventory: round2 ? { ...inventory, round2Locations: round2 } : inventory, round: round2 ? 2 : 1, items, patterns: (await db.patterns.toArray()).map((p) => (noPhotos ? { ...p, photo: undefined } : p)), racks: await db.racks.toArray(), tares: await db.tares.toArray(), locations };
   const { text, sha256 } = await wrapJson('spis-pakiet', payload);
   return { text, sha256, filename: `pakiet${round2 ? '_runda2' : ''}_${fileBase(inv)}.json` };
 }
@@ -188,7 +188,11 @@ export async function importPackage(text: string): Promise<Inventory> {
   if (existing?.coordinator) throw new Error('To urządzenie jest koordynatorem tego spisu — pakiet nie jest potrzebny');
   const inv: Inventory = { ...payload.inventory, coordinator: false };
   const items: Item[] = payload.items.map((it) => ({ ...it, aliasKeys: [it.key, ...it.aliases.map((a) => a.code)].map((c) => `${inv.id}|${lookupKey(c)}`) }));
-  await db.transaction('rw', [db.inventories, db.items, db.locations, db.patterns, db.racks], async () => {
+  await db.transaction('rw', [db.inventories, db.items, db.locations, db.patterns, db.racks, db.tares], async () => {
+    for (const t of payload.tares ?? []) {
+      await db.tares.where('name').equals(t.name).delete();
+      await db.tares.put(t);
+    }
     for (const r of payload.racks ?? []) {
       await db.racks.where('name').equals(r.name).delete();
       await db.racks.put(r);
