@@ -6,6 +6,8 @@ import { lookupKey } from '../core/gtin';
 import { add, parseDecimal, toDecimal } from '../core/qty';
 import { confirm, info, Screen } from './common';
 import { thumbnail } from './PhotoCount';
+import { parseLabel } from '../core/labelText';
+import { ocrText } from '../ocr';
 
 type Form = Omit<CartonPattern, 'pcs' | 'updatedAt'> & { pcs: string };
 const empty = (): Form => ({ id: uuid(), code: '', name: '', pcs: '', unitMassG: '', massR2G: '', runnerMassG: '', taraG: '', note: '' });
@@ -43,11 +45,21 @@ export function Patterns() {
     try {
       const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
       const t = await thumbnail(img);
-      // The code is read from the photo when a barcode is visible; it can always be typed.
-      const codes = await (await getDetector()).detect(img).catch(() => []);
-      const ean = codes.find((c) => /^\d{8,14}$/.test(c.rawValue)) ?? codes[0];
-      setForm((x) => x && { ...x, photo: t.dataUrl, code: x.code || ean?.rawValue || '' });
-      if (!ean && !form.code) await info('Nie odczytano kodu ze zdjęcia', 'Wpisz kod kreskowy ręcznie (cyfry pod kodem).');
+      // Codes from the photo: the white label's EAN is also on a yellow one, so the most frequent digits code wins;
+      // QR codes starting with P_/S_/K_ are the parts of the set.
+      const codes = (await (await getDetector()).detect(img).catch(() => [])).map((c) => c.rawValue);
+      const digits = codes.filter((c) => /^\d{8,14}$/.test(c));
+      const ean = digits.sort((a, b) => digits.filter((d) => d === b).length - digits.filter((d) => d === a).length)[0];
+      const parts = [...new Set(codes.filter((c) => /^[PSK]_/i.test(c)))];
+      setForm((x) => x && {
+        ...x, photo: t.dataUrl, code: x.code || ean || '',
+        parts: [...(x.parts ?? []).filter((d) => d.code), ...parts.filter((c) => !x.parts?.some((d) => d.code === c)).map((code) => ({ code, name: '' }))],
+      });
+      setBusy('Odczyt tekstu etykiety… (pierwszy raz pobiera się czytnik, ok. 7 MB)');
+      const r = parseLabel(await ocrText(f).catch(() => ''));
+      // Only empty fields are filled: what the user typed wins.
+      setForm((x) => x && { ...x, name: x.name || r.name || '', pcs: x.pcs || r.pcs || '', unitMassG: x.unitMassG || r.unitMassG || '', runnerMassG: x.runnerMassG || r.runnerMassG || '', taraG: x.taraG || r.taraG || '' });
+      await info('Sprawdź odczytane dane', [ean ? `Kod: ${ean}` : 'Kodu nie odczytano — wpisz go ręcznie.', parts.length ? `Detale: ${parts.join(', ')}` : '', Object.values(r).some(Boolean) ? 'Uzupełniono puste pola z tekstu etykiety. Porównaj je z etykietą, OCR może się mylić.' : 'Tekstu etykiety nie odczytano — wpisz dane ręcznie.'].filter(Boolean).map((l) => <div key={l}>{l}</div>));
     } catch (e) {
       await info('Nie odczytano zdjęcia', (e as Error).message);
     }
@@ -102,7 +114,7 @@ export function Patterns() {
   if (form) {
     return (
       <Screen title="Etykieta" back="#/patterns">
-        <p className="hint">Przepisz dane z etykiety kartonu. Zdjęcie etykiety pokaże się przy skanie, a kod odczyta się z niego sam, jeśli jest widoczny.</p>
+        <p className="hint">Zrób zdjęcie etykiety albo wybierz je z galerii: kod, detale (kody QR P_/S_/K_), nazwa, Sztuk, MasaR, MasaW i Tara uzupełnią się same. Sprawdź je z etykietą i popraw, jeśli trzeba.</p>
         {form.photo && <img className="evidence" src={form.photo} alt="Zdjęcie etykiety" />}
         <div className="row2">
           <label className="button">Zdjęcie etykiety<input type="file" accept="image/*" capture="environment" hidden data-testid="pat-photo" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} /></label>

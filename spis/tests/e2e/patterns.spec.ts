@@ -16,6 +16,28 @@ const atRack1 = async (page: Page) => {
   await page.getByRole('button', { name: 'Regał 1', exact: true }).click();
 };
 
+test('Folder etykiet: zdjęcie etykiety z tekstem uzupełnia pola (OCR offline)', async ({ page }) => {
+  await page.goto('./');
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas'), x = c.getContext('2d')!;
+    c.width = 900; c.height = 360;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 360); x.fillStyle = '#000'; x.font = '36px sans-serif';
+    ['KOMPLET; OP-1003-D,E biały', 'MasaR: 24.36g', 'MasaW: 31.68g', 'Tara: 247.6 g', 'Sztuk: 200'].forEach((l, i) => x.fillText(l, 30, 60 + i * 64));
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByRole('button', { name: 'Baza danych' }).click();
+  await page.getByRole('button', { name: /Folder etykiet/ }).click();
+  await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
+  await page.getByTestId('pat-photo').setInputFiles({ name: 'etykieta.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.getByText('Sprawdź odczytane dane')).toBeVisible({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect(page.getByTestId('pat-name')).toHaveValue('KOMPLET OP-1003-D,E biały');
+  await expect(page.getByTestId('pat-pcs')).toHaveValue('200');
+  await expect(page.getByTestId('pat-unitMassG')).toHaveValue('24.36');
+  await expect(page.getByTestId('pat-runnerMassG')).toHaveValue('31.68');
+  await expect(page.getByTestId('pat-taraG')).toHaveValue('247.6');
+});
+
 test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan → etykieta i wzorzec → waga z wzorca minus tara, tara edytowalna', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Baza danych' }).click();
@@ -23,6 +45,7 @@ test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan �
   await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
   await page.getByTestId('pat-photo').setInputFiles({ name: 'etykieta.png', mimeType: 'image/png', buffer: labelPng('2000000137254') });
   await expect(page.getByTestId('pat-code')).toHaveValue('2000000137254', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'OK' }).click({ timeout: 60_000 }); // OCR summary (this picture has no text)
   await page.getByTestId('pat-name').fill('KOMPLET OP-1003-D,E biały');
   await page.getByTestId('pat-pcs').fill('200');
   await page.getByTestId('pat-unitMassG').fill('24,36');

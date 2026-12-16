@@ -49,3 +49,13 @@ self.addEventListener('install', (e) => {
 self.addEventListener('message', (e) => {
   if ((e.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting();
 });
+
+// OCR engine (public/ocr) is not precached; after the first use it is served from this cache, so it works offline too.
+// shortcut: cache is never cleared, so a tesseract.js upgrade needs a new cache name here.
+self.addEventListener('fetch', (e) => {
+  if (!new URL(e.request.url).pathname.includes('/ocr/')) return;
+  e.respondWith(caches.open('ocr').then(async (c) => (await c.match(e.request)) ?? fetch(e.request).then((r) => {
+    if (r.ok) void c.put(e.request, r.clone());
+    return r;
+  })));
+});
