@@ -35,7 +35,7 @@ export function ScannerCheck({ done }: { done: (id: string, value?: string) => v
 
   return (
     <div className="check">
-      <p>Zeskanuj skanerem sprzętowym <b>etykietę testową</b> (strona „Kody testowe”). Jeśli po skanie nic się nie pojawia, skaner nadaje wolniej niż próg {app.settings.maxGap} ms — zmierz to w Diagnostyce albo ustaw prefiks.</p>
+      <p>Zeskanuj skanerem sprzętowym <b>etykietę testową</b> (strona „Kody testowe”). Jeśli po skanie nic się nie pojawia, skaner nadaje wolniej niż próg {app.settings.maxGap} ms — zwiększ próg albo ustaw prefiks.</p>
       {res && (
         <div className={`check-res ${passed ? 'ok' : 'err'}`} data-testid="check-result">
           <div className="mono small break">{visible(res.raw)}</div>

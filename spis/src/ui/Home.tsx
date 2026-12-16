@@ -116,7 +116,7 @@ export function Home() {
           <li key={i.id}>
             <button className="row" onClick={() => go(`#/inv/${i.id}`)}>
               <b>{i.name}</b>
-              <span className="small muted">{[i.area, i.cutoff && `cut-off ${i.cutoff.replace('T', ' ')}`, i.coordinator ? 'koordynator' : 'z pakietu'].filter(Boolean).join(' · ')}</span>
+              <span className="small muted">{[i.area, i.coordinator ? 'koordynator' : 'z pakietu'].filter(Boolean).join(' · ')}</span>
             </button>
           </li>
         ))}
@@ -128,7 +128,6 @@ export function Home() {
           {([['name', 'Nazwa spisu'], ['area', 'Pole spisowe'], ['team', 'Zespół spisowy'], ['responsible', 'Osoba materialnie odpowiedzialna']] as const).map(([k, l]) => (
             <label className="field" key={k}><span>{l}</span><input value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>
           ))}
-          <label className="field"><span>Cut-off (zamrożenie ruchów)</span><input type="datetime-local" value={form.cutoff} onChange={(e) => setForm({ ...form, cutoff: e.target.value })} /></label>
           <div className="row2">
             <button onClick={() => setForm(null)}>Anuluj</button>
             <button className="primary" onClick={() => void create()}>Załóż spis</button>
@@ -143,11 +142,7 @@ export function Home() {
 
 
       <h2>Narzędzia</h2>
-      <div className="row2">
-        <button onClick={() => go('#/db')}>Baza danych</button>
-        <button onClick={() => go('#/diag')}>Diagnostyka skanera</button>
-        <a className="button" href="./kody-testowe.html" target="_blank" rel="noopener">Kody testowe (druk)</a>
-      </div>
+      <button className="wide" onClick={() => go('#/db')}>Baza danych</button>
       <p className="small muted">Dane zostają na tym urządzeniu. Bez kont, bez analityki, bez połączeń z serwerami.</p>
     </Screen>
   );

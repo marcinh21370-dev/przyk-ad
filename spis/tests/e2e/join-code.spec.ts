@@ -32,8 +32,8 @@ test('Generuj kod: koordynator pokazuje kod QR, pracownik dołącza skanując go
   await expect(p2.getByText('Kartoteka: 150')).toBeVisible();
   await expect(p2.getByText('dołączono pakietem')).toBeVisible();
   // The QR is drawn to the box size, not at 1 px per module.
-  const box = await qr.locator('svg').boundingBox();
-  expect(box!.width).toBeGreaterThan(250);
+  // The code cycles, so the svg can be replaced between finding it and measuring it: poll.
+  await expect.poll(async () => (await qr.locator('svg').boundingBox())?.width ?? 0).toBeGreaterThan(250);
 
   // The joined copy can be removed from the phone.
   await p2.getByRole('button', { name: 'Usuń spis z tego telefonu' }).click();

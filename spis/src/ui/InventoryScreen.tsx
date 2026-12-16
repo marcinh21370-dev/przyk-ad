@@ -199,7 +199,7 @@ export function InventoryScreen({ inventoryId }: { inventoryId: string }) {
   return (
     <Screen title={inv.name} back="#/">
       {iosTab() && <IosInstall />}
-      <div className="small muted">{[inv.area, inv.cutoff && `cut-off ${inv.cutoff.replace('T', ' ')}`, inv.team && `zespół: ${inv.team}`, inv.responsible && `odpowiedzialny: ${inv.responsible}`].filter(Boolean).join(' · ')}</div>
+      <div className="small muted">{[inv.area, inv.team && `zespół: ${inv.team}`, inv.responsible && `odpowiedzialny: ${inv.responsible}`].filter(Boolean).join(' · ')}</div>
       <div className="small">Kartoteka: {inv.itemCount || 'brak (kluczem jest kod)'} · lokalizacje: {inv.locationCount || 'brak listy (rozpoznawanie po prefiksie)'} · {inv.coordinator ? 'to urządzenie jest koordynatorem' : 'dołączono pakietem'}</div>
 
       <div className="row3">
