@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { CartonPattern, Rack, DeviceSettings, Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from './types';
+import type { CartonPattern, Rack, Tare, DeviceSettings, Entry, Inventory, Item, Location, Photo, ProfileRecord, Session } from './types';
 import { lookupKey } from './core/gtin';
 import type { Hit } from './core/resolve';
 
@@ -14,6 +14,7 @@ export class SpisDB extends Dexie {
   photos!: Table<Photo, string>;
   patterns!: Table<CartonPattern, string>;
   racks!: Table<Rack, string>;
+  tares!: Table<Tare, string>;
 
   constructor() {
     // DAN-2: a write is confirmed only after it is flushed to disk.
@@ -30,6 +31,7 @@ export class SpisDB extends Dexie {
     this.version(2).stores({ photos: 'id, sessionId' }); // XR-4
     this.version(3).stores({ patterns: 'id, &code' }); // carton patterns, keyed by the normalised code (lookupKey)
     this.version(4).stores({ racks: 'id, &name, *codes' }); // racks and the codes that belong on them
+    this.version(5).stores({ tares: 'id, &name' }); // named tares picked when weighing
   }
 }
 

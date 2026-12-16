@@ -3,14 +3,17 @@ import type { CartonPattern } from '../types';
 import { db, nowIso, uuid } from '../db';
 import { getDetector } from '../camera';
 import { lookupKey } from '../core/gtin';
-import { parseDecimal } from '../core/qty';
+import { add, parseDecimal, toDecimal } from '../core/qty';
 import { confirm, info, Screen } from './common';
 import { thumbnail } from './PhotoCount';
 
 type Form = Omit<CartonPattern, 'pcs' | 'updatedAt'> & { pcs: string };
-const empty = (): Form => ({ id: uuid(), code: '', name: '', pcs: '', unitMassG: '', runnerMassG: '', taraG: '', note: '' });
+const empty = (): Form => ({ id: uuid(), code: '', name: '', pcs: '', unitMassG: '', massR2G: '', runnerMassG: '', taraG: '', note: '' });
 const num = (s: string) => s.trim().replace(',', '.');
 const g = (s?: string) => (s ? `${s.replace('.', ',')} g` : '—');
+
+/** Mass of one counted unit: MasaR of the detail, or the sum of both details' MasaR for a set of two. */
+export const patternMassG = (pt: Pick<CartonPattern, 'unitMassG' | 'massR2G'>) => (pt.massR2G ? toDecimal(add(parseDecimal(pt.unitMassG), parseDecimal(pt.massR2G)))! : pt.unitMassG);
 
 /** Carton patterns: photo of the production label + the data needed to turn a carton's weight into pieces. */
 export function Patterns() {
@@ -44,14 +47,17 @@ export function Patterns() {
       if (!code) throw new Error('Podaj kod kreskowy');
       if (!form.name.trim()) throw new Error('Podaj nazwę');
       if (!Number.isInteger(pcs) || pcs <= 0) throw new Error('Sztuk w kartonie: liczba całkowita większa od 0');
-      for (const [k, v] of [['Masa 1 szt.', form.unitMassG], ['Tara', form.taraG]] as const) if (parseDecimal(num(v)).n <= 0n) throw new Error(`${k}: liczba większa od 0`);
+      const pos = (k: string, v: string) => { if (parseDecimal(num(v)).n <= 0n) throw new Error(`${k}: liczba większa od 0`); };
+      pos('MasaR detalu 1', form.unitMassG);
+      if (form.massR2G?.trim()) pos('MasaR detalu 2', form.massR2G);
+      if (form.taraG.trim()) pos('Tara', form.taraG);
       if (form.runnerMassG?.trim()) parseDecimal(num(form.runnerMassG));
     } catch (e) {
       return info('Popraw wzorzec', (e as Error).message);
     }
     const other = await db.patterns.where('code').equals(code).first();
     if (other && other.id !== form.id && !(await confirm('Kod już ma wzorzec', `„${other.name}” używa tego kodu. Zastąpić go?`, 'Zastąp'))) return;
-    const p: CartonPattern = { ...form, code, pcs, name: form.name.trim(), unitMassG: num(form.unitMassG), taraG: num(form.taraG), runnerMassG: num(form.runnerMassG ?? '') || undefined, note: form.note?.trim() || undefined, updatedAt: nowIso() };
+    const p: CartonPattern = { ...form, code, pcs, name: form.name.trim(), unitMassG: num(form.unitMassG), massR2G: num(form.massR2G ?? '') || undefined, taraG: num(form.taraG), runnerMassG: num(form.runnerMassG ?? '') || undefined, note: form.note?.trim() || undefined, updatedAt: nowIso() };
     await db.transaction('rw', db.patterns, async () => {
       if (other && other.id !== p.id) await db.patterns.delete(other.id);
       await db.patterns.put(p);
@@ -87,9 +93,10 @@ export function Patterns() {
         {text('code', 'Kod kreskowy', 'Cyfry pod kodem, np. 2000000137254. Ten kod skanujesz potem przy liczeniu.', 'numeric')}
         {text('name', 'Nazwa', 'Np. KOMPLET OP-1003-D,E biały')}
         {text('pcs', 'Sztuk w pełnym kartonie', '„Sztuk” z etykiety.', 'numeric')}
-        {text('unitMassG', 'Masa 1 sztuki [g]', 'Masa jednej sztuki, z której liczy się ilość — np. „MasaR” z etykiety. Dla kompletu: masa całego kompletu.', 'decimal')}
+        {text('unitMassG', 'MasaR detalu 1 [g]', '„MasaR” (masa rzeczywista) z etykiety.', 'decimal')}
+        {text('massR2G', 'MasaR detalu 2 [g] (opcjonalnie)', 'Tylko gdy w kartonie są komplety dwóch detali: ilość liczy się z sumy MasaR obu detali.', 'decimal')}
         {text('runnerMassG', 'Masa z wlewkiem [g] (informacyjnie)', 'Np. „MasaW”. Nie jest używana do liczenia.', 'decimal')}
-        {text('taraG', 'Tara: pusty karton [g]', '„Tara” z etykiety. Przy ważeniu można ją jeszcze zmienić.', 'decimal')}
+        {text('taraG', 'Tara domyślna [g] (opcjonalnie)', '„Tara” z etykiety. Przy ważeniu tarę wybiera się z listy albo wpisuje.', 'decimal')}
         {text('note', 'Uwagi', 'Np. skład kompletu: OP-1003-D spód + OP-1003-E góra.')}
         <button className="primary wide" onClick={() => void save()}>Zapisz wzorzec</button>
         {list.some((p) => p.id === form.id) && <button className="danger wide" onClick={() => void remove(list.find((p) => p.id === form.id)!)}>Usuń wzorzec</button>}
@@ -99,14 +106,14 @@ export function Patterns() {
 
   return (
     <Screen title="Wzorce kartonów" back="#/db">
-      <p className="hint">Wzorzec to zdjęcie etykiety kartonu z jej danymi. Przy liczeniu zeskanuj kod kartonu: zobaczysz etykietę, a „Waga z wzorca” przeliczy masę na sztuki bez wysypywania (masa brutto − tara) ÷ masa 1 szt.</p>
+      <p className="hint">Wzorzec to zdjęcie etykiety kartonu z jej danymi. Przy liczeniu zeskanuj kod kartonu: zobaczysz etykietę, a „Waga z wzorca” przeliczy masę na sztuki bez wysypywania (masa brutto − tara) ÷ MasaR (dla kompletu dwóch detali: suma ich MasaR)</p>
       <button className="primary wide" onClick={() => setForm(empty())}>Dodaj wzorzec</button>
       <ul className="list">
         {list.map((p) => (
           <li key={p.id}>
-            <button className="row pattern-row" onClick={() => setForm({ ...p, pcs: String(p.pcs), runnerMassG: p.runnerMassG ?? '', note: p.note ?? '' })}>
+            <button className="row pattern-row" onClick={() => setForm({ ...p, pcs: String(p.pcs), massR2G: p.massR2G ?? '', runnerMassG: p.runnerMassG ?? '', note: p.note ?? '' })}>
               {p.photo && <img src={p.photo} alt="" />}
-              <span><b>{p.name}</b><br /><span className="small muted mono">{p.code}</span><br /><span className="small">{p.pcs} szt. · 1 szt. {g(p.unitMassG)} · tara {g(p.taraG)}</span></span>
+              <span><b>{p.name}</b><br /><span className="small muted mono">{p.code}</span><br /><span className="small">{p.pcs} szt. · MasaR {p.massR2G ? `${g(p.unitMassG)} + ${g(p.massR2G)} = ${g(patternMassG(p))}` : g(p.unitMassG)} · tara {g(p.taraG)}</span></span>
             </button>
           </li>
         ))}
