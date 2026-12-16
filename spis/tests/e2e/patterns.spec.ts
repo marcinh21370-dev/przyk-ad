@@ -26,9 +26,18 @@ test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan �
   await page.getByTestId('pat-unitMassG').fill('24,36');
   await page.getByTestId('pat-runnerMassG').fill('31,68');
   await page.getByTestId('pat-taraG').fill('247,6');
-  await page.getByTestId('pat-note').fill('OP-1003-D spód + OP-1003-E góra');
+  for (const [code, name] of [['P_008.01.01295.07.01', 'OP-1003-D; Etap: [WTR]; wer: [biały PC+ABS]; Spód'], ['P_008.01.01296.07.01', 'OP-1003-E; Etap: [WTR]; wer: [biały PC+ABS]; Góra']]) {
+    await page.getByRole('button', { name: '+ Dodaj detal' }).click();
+    await page.getByTestId('part-code').last().fill(code);
+    await page.getByTestId('part-name').last().fill(name);
+  }
   await page.getByRole('button', { name: 'Zapisz etykietę' }).click();
   await expect(page.getByText('200 szt. · MasaR 24,36 g · tara 247,6 g')).toBeVisible();
+  const parts = page.getByTestId('parts');
+  await expect(parts).toContainText('Skład kompletu: 2 detale');
+  await expect(parts.getByText('P_008.01.01296.07.01')).toBeHidden(); // folded until opened
+  await parts.getByText('Skład kompletu').click();
+  await expect(parts).toContainText('P_008.01.01296.07.01 OP-1003-E; Etap: [WTR]; wer: [biały PC+ABS]; Góra');
   await toRack1(page, 'KOMPLET OP-1003-D,E biały');
 
   await newInventory(page, { scales: [{ name: 'Waga gramowa', unit: 'g', d: '0,1' }] });
@@ -39,6 +48,7 @@ test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan �
   await expect(card).toContainText('KOMPLET OP-1003-D,E biały');
   await expect(card).toContainText('Pełny karton: 200 szt.');
   await expect(card.locator('img')).toBeVisible();
+  await expect(card.getByTestId('parts')).toContainText('Skład kompletu: 2 detale');
   await page.getByRole('button', { name: 'Pełny karton: 200' }).click();
   await expect(page.getByTestId('qty')).toHaveValue('200');
 

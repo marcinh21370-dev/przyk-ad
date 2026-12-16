@@ -12,6 +12,17 @@ const empty = (): Form => ({ id: uuid(), code: '', name: '', pcs: '', unitMassG:
 const num = (s: string) => s.trim().replace(',', '.');
 const g = (s?: string) => (s ? `${s.replace('.', ',')} g` : '—');
 
+/** What a set label holds: shown folded, unfolds to the details' codes and names. */
+export function PartsList({ parts }: { parts?: CartonPattern['parts'] }) {
+  if (!parts?.length) return null;
+  return (
+    <details className="parts" data-testid="parts">
+      <summary>Skład kompletu: {parts.length} {parts.length === 1 ? 'detal' : parts.length < 5 ? 'detale' : 'detali'}</summary>
+      <ul>{parts.map((d, i) => <li key={i}><b className="mono">{d.code}</b> {d.name}</li>)}</ul>
+    </details>
+  );
+}
+
 /** Mass of one counted unit: MasaR of the detail, or the sum of both details' MasaR for a set of two. */
 export const patternMassG = (pt: Pick<CartonPattern, 'unitMassG' | 'massR2G'>) => (pt.massR2G ? toDecimal(add(parseDecimal(pt.unitMassG), parseDecimal(pt.massR2G)))! : pt.unitMassG);
 
@@ -59,7 +70,8 @@ export function Patterns() {
     }
     const other = await db.patterns.where('code').equals(code).first();
     if (other && other.id !== form.id && !(await confirm('Kod już ma wzorzec', `„${other.name}” używa tego kodu. Zastąpić go?`, 'Zastąp'))) return;
-    const p: CartonPattern = { ...form, code, pcs: form.pcs.trim() ? pcs : 0, name: form.name.trim(), unitMassG: num(form.unitMassG), massR2G: num(form.massR2G ?? '') || undefined, taraG: num(form.taraG), runnerMassG: num(form.runnerMassG ?? '') || undefined, note: form.note?.trim() || undefined, updatedAt: nowIso() };
+    const parts = (form.parts ?? []).map((d) => ({ code: d.code.trim(), name: d.name.trim() })).filter((d) => d.code || d.name);
+    const p: CartonPattern = { ...form, parts: parts.length ? parts : undefined, code, pcs: form.pcs.trim() ? pcs : 0, name: form.name.trim(), unitMassG: num(form.unitMassG), massR2G: num(form.massR2G ?? '') || undefined, taraG: num(form.taraG), runnerMassG: num(form.runnerMassG ?? '') || undefined, note: form.note?.trim() || undefined, updatedAt: nowIso() };
     await db.transaction('rw', db.patterns, async () => {
       if (other && other.id !== p.id) await db.patterns.delete(other.id);
       await db.patterns.put(p);
@@ -99,7 +111,20 @@ export function Patterns() {
         {text('massR2G', 'MasaR detalu 2 [g] (opcjonalnie)', 'Tylko gdy w kartonie są komplety dwóch detali: ilość liczy się z sumy MasaR obu detali.', 'decimal')}
         {text('runnerMassG', 'Masa z wlewkiem [g] (informacyjnie)', 'Np. „MasaW”. Nie jest używana do liczenia.', 'decimal')}
         {text('taraG', 'Tara domyślna [g] (opcjonalnie)', '„Tara” z etykiety. Przy ważeniu tarę wybiera się z listy albo wpisuje.', 'decimal')}
-        {text('note', 'Uwagi', 'Np. skład kompletu: OP-1003-D spód + OP-1003-E góra.')}
+        <h2>Skład kompletu (detale)</h2>
+        <p className="hint">Kody i nazwy detali z ich własnych etykiet (np. żółtych), gdy kod z tej etykiety oznacza komplet kilku detali.</p>
+        {(form.parts ?? []).map((d, i) => {
+          const set = (o: Partial<typeof d>) => setForm({ ...form, parts: form.parts!.map((x, j) => (j === i ? { ...x, ...o } : x)) });
+          return (
+            <div className="row2" key={i}>
+              <label className="field"><span>Kod detalu {i + 1}</span><input value={d.code} onChange={(e) => set({ code: e.target.value })} data-testid="part-code" placeholder="P_008.01.01296.07.01" /></label>
+              <label className="field"><span>Nazwa</span><input value={d.name} onChange={(e) => set({ name: e.target.value })} data-testid="part-name" /></label>
+              <button className="link" onClick={() => setForm({ ...form, parts: form.parts!.filter((_, j) => j !== i) })}>usuń detal</button>
+            </div>
+          );
+        })}
+        <button className="wide" onClick={() => setForm({ ...form, parts: [...(form.parts ?? []), { code: '', name: '' }] })}>+ Dodaj detal</button>
+        {text('note', 'Uwagi', 'Np. granulat, barwnik, nr maszyny.')}
         <button className="primary wide" onClick={() => void save()}>Zapisz etykietę</button>
         {list.some((p) => p.id === form.id) && <button className="danger wide" onClick={() => void remove(list.find((p) => p.id === form.id)!)}>Usuń etykietę</button>}
       </Screen>
@@ -117,6 +142,7 @@ export function Patterns() {
               {p.photo && <img src={p.photo} alt="" />}
               <span><b>{p.name}</b><br /><span className="small muted mono">{p.code}</span><br /><span className="small">{[p.pcs && `${p.pcs} szt.`, p.unitMassG && `MasaR ${p.massR2G ? `${g(p.unitMassG)} + ${g(p.massR2G)} = ${g(patternMassG(p))}` : g(p.unitMassG)}`, p.taraG && `tara ${g(p.taraG)}`].filter(Boolean).join(' · ')}</span></span>
             </button>
+            <PartsList parts={p.parts} />
           </li>
         ))}
       </ul>
