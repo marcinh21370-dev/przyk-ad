@@ -7,7 +7,7 @@ import { classify, labelFromDi, labelOf, type Label, type Scan } from '../core/s
 import { itemInfo as loadItem, labelQtyBase, resolveItem, uniqueIdOf, type ItemInfo } from '../data/items';
 import { add, checkQty, div, fmt, isCountable, isExpression, parseDecimal, pl, q, sub, toDecimal, unitLabel, type Q } from '../core/qty';
 import { effective, estimateText, qtyText, sumEntries, sumText } from '../core/entries';
-import { cvFromSamples, massU, toKg, weighCount, type WeighResult } from '../core/weigh';
+import { cvFromSamples, masaRCheck, massU, toKg, weighCount, type WeighResult } from '../core/weigh';
 import { reelCount, reelPattern } from '../core/reel';
 import { needsCheck } from '../core/rng';
 import { exportJson, localTime, markBackup, share } from '../data/io';
@@ -15,7 +15,7 @@ import { feedback, type Fb } from './feedback';
 import { applyKey, ask, cleanExpr, confirm, dialogOpen, go, Keypad, prettyExpr, useApp, useScan, type RawScan } from './common';
 import { Camera } from './Camera';
 import { addTare } from './Database';
-import { PartsList, patternMassG } from './Patterns';
+import { detailsPerSet, PartsList, patternMassG } from './Patterns';
 import { ScannerCheck } from './ScannerCheck';
 import { PhotoCount, type PhotoResult } from './PhotoCount';
 
@@ -350,7 +350,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       owner: it.owner, qty: o.qty, unit: p.localUnit ?? it.unit, method: o.method,
       inputs: clean({
         source: p.scan.source, aim: p.scan.aim, format: p.scan.format, ai: L.ai, di: p.di ?? L.di, labelQty: L.qty?.value, labelQtySrc: L.qty?.src,
-        factor: p.factor !== '1' ? p.factor : undefined, mpn: L.mpn, expiry: L.expiry, unknown: it.unknown || undefined, assigned: it.assigned || undefined, ...o.inputs,
+        factor: p.factor !== '1' ? p.factor : undefined, carton: p.pattern?.code /* one scan of a folder label = one carton */, mpn: L.mpn, expiry: L.expiry, unknown: it.unknown || undefined, assigned: it.assigned || undefined, ...o.inputs,
       }),
     };
     if (p.uniqueId) e.uniqueId = p.uniqueId;
@@ -459,8 +459,16 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     if (t.error) return { error: `Tara: ${t.error}` };
     const net = sub(toKg(b.value!, sc.unit), toKg(t.value!, sc.unit));
     if (net.n <= 0n) return { error: 'Masa kartonu musi być większa od tary' };
+    // This box's label may print a different MasaR than the pattern: count with the box's, and flag the difference.
+    let m = patternMassG(pt), chk: ReturnType<typeof masaRCheck> | undefined;
+    if (p.vals.masaR?.trim()) {
+      const mr = checkQty(p.vals.masaR, 'g', false);
+      if (mr.error) return { error: `MasaR kartonu: ${mr.error}` };
+      chk = masaRCheck(m, mr.value!);
+      m = mr.value!;
+    }
     const mu = massU(sc);
-    return { sc, b: b.value!, t: t.value!, res: mu.res, r: weighCount({ ns: 1, ms: toKg(patternMassG(pt), 'g'), us: 0, mnet: net, unet: mu.u, cv: null, returned: true }) };
+    return { sc, b: b.value!, t: t.value!, res: mu.res, m, chk, r: weighCount({ ns: 1, ms: toKg(m, 'g'), us: 0, mnet: net, unet: mu.u, cv: null, returned: true }) };
   }
 
   function startPatternWeight(p: Pending) {
@@ -584,10 +592,11 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
         const x = patternOf(p);
         if (x.error || !x.r) return say('error', x.error ?? 'Zważ karton');
         const pt = p.pattern!;
+        if (x.chk?.level === 'over' && !(await confirm('Znaczna różnica MasaR', `MasaR tego kartonu ${pl(x.m!)} g, we wzorcu ${pl(patternMassG(pt))} g (różnica ${pl(String(x.chk.pct))} %, tolerancja ±8,3 %). Ilość może się nie zgadzać ze wzorcem${pt.pcs ? ` (pełny karton: ${pt.pcs} szt.)` : ''}. Zaakceptować?`, 'Akceptuję'))) return;
         return saveCount(p, {
           qty: String(x.r.n), method: 'weight', u: x.r.u,
           inputs: {
-            pattern: { id: pt.id, code: pt.code, name: pt.name, pcs: pt.pcs, unitMassG: pt.unitMassG, massR2G: pt.massR2G, massG: patternMassG(pt), taraG: pt.taraG, taraName: p.taraSrc === 'manual' ? 'wpisana ręcznie' : p.taraSrc ? s.tares.find((t) => t.id === p.taraSrc)?.name : 'z wzorca', brutto: x.b, tara: x.t, unit: x.sc!.unit, scaleId: x.sc!.id, taraEdited: (p.taraSrc !== 'manual' && x.t !== taraIn(taraGrams(p), x.sc!.unit).replace(',', '.')) || undefined, nRaw: x.r.nRaw },
+            pattern: { id: pt.id, code: pt.code, name: pt.name, pcs: pt.pcs, unitMassG: pt.unitMassG, massR2G: pt.massR2G, massG: patternMassG(pt), massBoxG: x.chk ? x.m : undefined, massCheck: x.chk && x.chk.level !== 'same' ? `${x.chk.level === 'over' ? 'zaakceptowana różnica' : 'w tolerancji'} ${x.chk.pct}%` : undefined, taraG: pt.taraG, taraName: p.taraSrc === 'manual' ? 'wpisana ręcznie' : p.taraSrc ? s.tares.find((t) => t.id === p.taraSrc)?.name : 'z wzorca', brutto: x.b, tara: x.t, unit: x.sc!.unit, scaleId: x.sc!.id, taraEdited: (p.taraSrc !== 'manual' && x.t !== taraIn(taraGrams(p), x.sc!.unit).replace(',', '.')) || undefined, nRaw: x.r.nRaw },
             uc: { ind: x.r.ind }, uNote: x.r.note, uRes: x.res || undefined,
           },
         });
@@ -901,8 +910,15 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
           <button onClick={() => void addTare().then(async (t) => { if (!t) return; s!.tares = [...s!.tares, t]; p!.taraSrc = t.id; p!.vals.tara = taraIn(t.grams, unitOf); bump(); })}>+ Dodaj tarę</button>
         </div>
         {field('tara', `Tara [${unitOf}]`, 'tara')}
+        {field('masaR', `MasaR z etykiety tego kartonu [g] — puste: z wzorca ${pl(patternMassG(pt))} g`, 'masaR')}
+        {x.chk && x.chk.level !== 'same' && (
+          <div className={`banner ${x.chk.level === 'over' ? 'err' : 'warn'}`} data-testid="masar-check">
+            {x.chk.level === 'over' ? 'Znaczna różnica MasaR' : 'MasaR różni się od wzorca, ale mieści się w tolerancji'}: {pl(x.m!)} g zamiast {pl(patternMassG(pt))} g ({pl(String(x.chk.pct))} %, tolerancja ±8,3 %). Ilość może się nie zgadzać ze wzorcem{pt.pcs ? ` (${pt.pcs} szt. w pełnym kartonie)` : ''}.{x.chk.level === 'over' ? ' Zapis wymaga potwierdzenia.' : ''}
+          </div>
+        )}
         <div className={`preview ${x.error ? 'err' : ''}`} data-testid="pattern-result">{x.error ?? `= ${estimateText(String(x.r!.n), unit, x.r!.u, x.r!.note ? [x.r!.note] : [])}`}</div>
-        <div className="small muted">({'masa kartonu'} − tara) ÷ {pt.massR2G ? `(${pl(pt.unitMassG)} + ${pl(pt.massR2G)}) = ${pl(patternMassG(pt))}` : pl(pt.unitMassG)} g MasaR{!x.error && ` · przed zaokrągleniem ${x.r!.nRaw.replace('.', ',')}`}</div>
+        {!x.error && detailsPerSet(pt) > 1 && <div className="small" data-testid="pattern-sets">{x.r!.n} kompletów = {x.r!.n * BigInt(detailsPerSet(pt))} szt. detali ({detailsPerSet(pt)} w komplecie)</div>}
+        <div className="small muted">({'masa kartonu'} − tara) ÷ {x.chk ? `${pl(x.m!)} g MasaR tego kartonu` : `${pt.massR2G ? `(${pl(pt.unitMassG)} + ${pl(pt.massR2G)}) = ${pl(patternMassG(pt))}` : pl(pt.unitMassG)} g MasaR`}{!x.error && ` · przed zaokrągleniem ${x.r!.nRaw.replace('.', ',')}`}</div>
         <Keypad onKey={onKey} />
       </>
     );

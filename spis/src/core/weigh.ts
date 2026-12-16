@@ -49,3 +49,12 @@ export function weighCount(o: WeighInput): WeighResult {
   const note = o.cv === null ? 'niepewność zaniżona: brak rozrzutu mas' : (o.cvK ?? Infinity) < 5 ? 'U orientacyjna' : undefined;
   return { n: roundHalfUp(total), nRaw: fixed(total, 3), u: Math.hypot(ind, sh), ind, sh, note };
 }
+
+/** The user's example: pattern 24 g, a box up to 26 g is still plausible → ±1/12 (≈8,3 %) of the pattern's MasaR. */
+export const MASAR_TOL = 1 / 12;
+
+/** A box's label MasaR against the pattern's: same, within tolerance (highlight), or over (confirm before saving). */
+export function masaRCheck(patternG: string, boxG: string): { level: 'same' | 'tol' | 'over'; pct: number } {
+  const p = Number(patternG), b = Number(boxG), d = Math.abs(b - p) / p;
+  return { level: d === 0 ? 'same' : d <= MASAR_TOL + 1e-9 ? 'tol' : 'over', pct: Math.round(d * 1000) / 10 };
+}

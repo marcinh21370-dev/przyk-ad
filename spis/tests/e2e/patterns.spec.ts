@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { type Page, expect as ex } from '@playwright/test';
-import { counts, keypad, labelPng, msg, newInventory, save, scan, startSession } from './helpers';
+import { readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
+import { counts, keypad, labelPng, msg, newInventory, save, scan, startSession, toSummary } from './helpers';
 
 /** The folder is used while counting only through racks: assign the label to Regał 1. */
 async function toRack1(page: Page, label: string) {
@@ -116,7 +118,30 @@ test('Komplet dwóch detali: suma MasaR; tara wybrana z listy, nowa tara dodana 
   await keypad(page, '2683,6');
   // (2683,6 − 247,6) ÷ (12,18 + 12,18) = 100 sets.
   await expect(page.getByTestId('pattern-result')).toContainText('= 100 ± 1 szt.');
-  await save(page);
+  await expect(page.getByTestId('pattern-sets')).toHaveText('100 kompletów = 200 szt. detali (2 w komplecie)');
+  // This box's label: MasaR 25,1 g — within ±8,3 % of 24,36 g: highlighted, counted with 25,1.
+  await page.getByTestId('masaR').click();
+  await keypad(page, '25,1');
+  await expect(page.getByTestId('masar-check')).toContainText('mieści się w tolerancji');
+  await expect(page.getByTestId('pattern-result')).toContainText('= 97 ± 1 szt.');
+  // 27 g is over the tolerance: saving asks first.
+  await page.locator('.keypad').getByRole('button', { name: 'Wyczyść' }).click();
+  await keypad(page, '27');
+  await expect(page.getByTestId('masar-check')).toContainText('Znaczna różnica MasaR');
+  await expect(page.getByTestId('pattern-sets')).toHaveText('90 kompletów = 180 szt. detali (2 w komplecie)');
+  await page.getByRole('button', { name: 'Zapisz', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Akceptuję' }).click();
   const [e] = await counts(page);
-  expect(e).toMatchObject({ qty: '100', inputs: { pattern: { unitMassG: '12.18', massR2G: '12.18', massG: '24.36', taraName: 'Karton 60×40', tara: '247.6' } } });
+  expect(e).toMatchObject({ qty: '90', inputs: { carton: '02000000137254', pattern: { unitMassG: '12.18', massR2G: '12.18', massG: '24.36', massBoxG: '27', massCheck: 'zaakceptowana różnica 10.8%', taraName: 'Karton 60×40', tara: '247.6' } } });
+
+  // A second, full carton of the same label: the spreadsheet says 2 cartons.
+  await scan(page, '2000000137254');
+  await page.getByRole('button', { name: 'Pełny karton: 200' }).click();
+  await save(page);
+  await toSummary(page);
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'XLSX (ludzie)' }).click()]);
+  const files = unzipSync(readFileSync((await d.path())!));
+  const sums = strFromU8(files['xl/worksheets/sheet2.xml']);
+  expect(sums).toContain('Kartonów');
+  expect(sums).toMatch(/>290<\/v>.*?>2<\/v>.*?<v>2<\/v>/s); // 290 sets, 2 entries, 2 cartons
 });

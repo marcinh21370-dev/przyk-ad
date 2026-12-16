@@ -23,6 +23,9 @@ export function PartsList({ parts }: { parts?: CartonPattern['parts'] }) {
   );
 }
 
+/** Details in one set: the listed parts, or 2 when a second MasaR is given; 1 for a single detail. */
+export const detailsPerSet = (pt: CartonPattern) => Math.max(pt.parts?.length ?? 0, pt.massR2G ? 2 : 1);
+
 /** Mass of one counted unit: MasaR of the detail, or the sum of both details' MasaR for a set of two. */
 export const patternMassG = (pt: Pick<CartonPattern, 'unitMassG' | 'massR2G'>) => (pt.massR2G ? toDecimal(add(parseDecimal(pt.unitMassG), parseDecimal(pt.massR2G)))! : pt.unitMassG);
 
@@ -62,6 +65,8 @@ export function Patterns() {
       const pos = (k: string, v: string) => { if (parseDecimal(num(v)).n <= 0n) throw new Error(`${k}: liczba większa od 0`); };
       if (form.unitMassG.trim()) pos('MasaR detalu 1', form.unitMassG);
       else if (form.massR2G?.trim()) throw new Error('Najpierw MasaR detalu 1');
+      const bad = (form.parts ?? []).find((d) => d.code.trim() && !/^[PSK]_/i.test(d.code.trim()));
+      if (bad) throw new Error(`Kod detalu „${bad.code}”: musi zaczynać się od P_, S_ albo K_`);
       if (form.massR2G?.trim()) pos('MasaR detalu 2', form.massR2G);
       if (form.taraG.trim()) pos('Tara', form.taraG);
       if (form.runnerMassG?.trim()) parseDecimal(num(form.runnerMassG));
@@ -112,7 +117,7 @@ export function Patterns() {
         {text('runnerMassG', 'Masa z wlewkiem [g] (informacyjnie)', 'Np. „MasaW”. Nie jest używana do liczenia.', 'decimal')}
         {text('taraG', 'Tara domyślna [g] (opcjonalnie)', '„Tara” z etykiety. Przy ważeniu tarę wybiera się z listy albo wpisuje.', 'decimal')}
         <h2>Skład kompletu (detale)</h2>
-        <p className="hint">Kody i nazwy detali z ich własnych etykiet (np. żółtych), gdy kod z tej etykiety oznacza komplet kilku detali.</p>
+        <p className="hint">Kody (zaczynają się od P_, S_ albo K_) i nazwy detali z ich własnych etykiet (np. żółtych), gdy kod z tej etykiety oznacza komplet kilku detali. Przy ważeniu wynik pokaże komplety i sztuki detali.</p>
         {(form.parts ?? []).map((d, i) => {
           const set = (o: Partial<typeof d>) => setForm({ ...form, parts: form.parts!.map((x, j) => (j === i ? { ...x, ...o } : x)) });
           return (
