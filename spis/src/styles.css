@@ -206,3 +206,6 @@ img.evidence { width: 100%; border-radius: 8px; margin-bottom: 8px; }
 .qr svg { display: block; width: 100%; max-width: 380px; height: auto; margin: 0 auto; background: #fff; padding: 8px; }
 .qr { text-align: center; }
 .mini { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; flex: none; }
+.parts { margin: 4px 0 8px; font-size: 0.9em; }
+.parts summary { cursor: pointer; color: var(--accent, inherit); }
+.parts ul { margin: 4px 0 0; padding-left: 18px; }

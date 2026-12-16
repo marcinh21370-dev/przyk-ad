@@ -6,6 +6,8 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
+  // Scans are typed keystrokes checked against a 50 ms gap: two browsers on a 2-core CI runner can stall one past it and split a scan.
+  workers: process.env.CI ? 1 : undefined,
   use: { baseURL: 'http://localhost:4173/', viewport: { width: 412, height: 915 }, trace: 'off' },
   // Camera tests decode video with WASM on the CPU: run them after the rest so scanner keystroke timing is not starved.
   projects: [

@@ -7,7 +7,7 @@ import { lookupKey } from '../core/gtin';
 import { Camera } from './Camera';
 import { getDetector } from '../camera';
 import { thumbnail } from './PhotoCount';
-import { patternMassG } from './Patterns';
+import { PartsList, patternMassG } from './Patterns';
 import { ask, confirm, go, info, Screen, useApp, useScan } from './common';
 import { feedback } from './feedback';
 
@@ -137,7 +137,8 @@ export function RackEdit({ rackId }: { rackId: string }) {
         <div data-testid="label-preview">
           {img ? <img className="evidence" src={img} alt="Zdjęcie etykiety" /> : <p className="muted small">Brak zdjęcia etykiety.</p>}
           <p className="mono">{c}</p>
-          {pt && <p className="small">Wzorzec: {pt.name} · {pt.pcs} szt. · MasaR {pl(patternMassG(pt))} g</p>}
+          {pt && <p className="small">{[pt.name, pt.pcs > 0 && `${pt.pcs} szt.`, pt.unitMassG && `MasaR ${pl(patternMassG(pt))} g`].filter(Boolean).join(' · ')}</p>}
+          <PartsList parts={pt?.parts} />
           <div className="row2">{file(img ? 'Zmień zdjęcie' : 'Zrób zdjęcie', true)}{file('Wybierz plik', false)}</div>
         </div>
       ),

@@ -15,7 +15,7 @@ import { feedback, type Fb } from './feedback';
 import { applyKey, ask, cleanExpr, confirm, dialogOpen, go, Keypad, prettyExpr, useApp, useScan, type RawScan } from './common';
 import { Camera } from './Camera';
 import { addTare } from './Database';
-import { patternMassG } from './Patterns';
+import { PartsList, patternMassG } from './Patterns';
 import { ScannerCheck } from './ScannerCheck';
 import { PhotoCount, type PhotoResult } from './PhotoCount';
 
@@ -1021,6 +1021,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
                 <b>{p.pattern.name}</b>
                 <div className="small">{p.pattern.pcs > 0 && <>Pełny karton: <b>{p.pattern.pcs} szt.</b> · </>}{p.pattern.unitMassG && `MasaR: ${p.pattern.massR2G ? `${pl(p.pattern.unitMassG)} + ${pl(p.pattern.massR2G)} = ${pl(patternMassG(p.pattern))}` : pl(p.pattern.unitMassG)} g`}{p.pattern.runnerMassG ? ` (z wlewkiem ${pl(p.pattern.runnerMassG)} g)` : ''} {p.pattern.taraG ? ` · tara: ${pl(p.pattern.taraG)} g` : ''}</div>
                 {p.pattern.note && <div className="small muted">{p.pattern.note}</div>}
+                <PartsList parts={p.pattern.parts} />
               </div>
             </div>
           )}
