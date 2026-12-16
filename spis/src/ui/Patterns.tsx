@@ -59,8 +59,8 @@ export function Patterns() {
       let err = '';
       const r = parseLabel(await ocrText(upright(img)).catch((e: Error) => ((err = e.message), '')));
       // Only empty fields are filled: what the user typed wins.
-      setForm((x) => x && { ...x, name: x.name || r.name || '', pcs: x.pcs || r.pcs || '', unitMassG: x.unitMassG || r.unitMassG || '', runnerMassG: x.runnerMassG || r.runnerMassG || '', taraG: x.taraG || r.taraG || '' });
-      await info('Sprawdź odczytane dane', [ean ? `Kod: ${ean}` : 'Bez kodu kreskowego: kodem będzie nazwa (np. OP-933-D).', parts.length ? `Detale: ${parts.join(', ')}` : '', Object.values(r).some(Boolean) ? 'Uzupełniono puste pola z tekstu etykiety. Porównaj je z etykietą, OCR może się mylić.' : `Tekstu etykiety nie odczytano — wpisz dane ręcznie.${err && ` (${err})`}`].filter(Boolean).map((l) => <div key={l}>{l}</div>));
+      setForm((x) => x && { ...x, code: x.code || r.base || '', name: x.name || r.name || '', pcs: x.pcs || r.pcs || '', unitMassG: x.unitMassG || r.unitMassG || '', runnerMassG: x.runnerMassG || r.runnerMassG || '', taraG: x.taraG || r.taraG || '' });
+      await info('Sprawdź odczytane dane', [ean ? `Kod: ${ean}` : 'Bez kodu kreskowego: kodem jest nazwa detalu (np. OP-933-D).', parts.length ? `Detale: ${parts.join(', ')}` : '', Object.values(r).some(Boolean) ? 'Uzupełniono puste pola z tekstu etykiety. Porównaj je z etykietą, OCR może się mylić.' : `Tekstu etykiety nie odczytano — wpisz dane ręcznie.${err && ` (${err})`}`].filter(Boolean).map((l) => <div key={l}>{l}</div>));
     } catch (e) {
       await info('Nie odczytano zdjęcia', (e as Error).message);
     }

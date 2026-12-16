@@ -3,14 +3,18 @@ import type { CartonPattern } from '../types';
 
 /** Fields read from the OCR text of a production label. OCR is fuzzy (e.g. „Szuk:200” for „Sztuk:200”), so the user checks them.
  * Masses keep at most 2 decimals: OCR often reads the unit „g” as a 9 („31.689”). */
-export interface LabelFields { name?: string; pcs?: string; unitMassG?: string; runnerMassG?: string; taraG?: string }
+export interface LabelFields { /** name without the added colour: the code of a label without a barcode */ base?: string; name?: string; pcs?: string; unitMassG?: string; runnerMassG?: string; taraG?: string }
 
+const COLOR = /(?:^|[^\p{L}])((?:biał|czarn|szar|beżow|niebiesk|czerwon|zielon|żółt|pomarańczow|fioletow|srebrn|złot|grafitow|brązow|kremow|transparentn|bezbarwn|naturaln)\p{L}*)/iu;
 const num = (re: RegExp, t: string) => t.match(re)?.[1].replace(',', '.');
 
 export function parseLabel(text: string): LabelFields {
-  const name = text.split('\n').find((l) => /KOMPLET|OP-\d/i.test(l));
+  const base = text.split('\n').find((l) => /KOMPLET|OP-\d/i.test(l))?.replace(/[;|]/g, ' ').replace(/\s+/g, ' ').trim() || undefined;
+  // The colour goes into the name (OP-933-D biały) unless the name line already has it (KOMPLET … biały).
+  const color = (t?: string) => t?.match(COLOR)?.[1].toLocaleLowerCase('pl');
   return {
-    name: name?.replace(/[;|]/g, ' ').replace(/\s+/g, ' ').trim() || undefined,
+    base,
+    name: base && (color(base) ? base : [base, color(text)].filter(Boolean).join(' ')),
     pcs: (text.match(/\bS[zt]{0,2}u?k[a-ząę]*\s*[:;]?\s*(\d+)/i) ?? text.match(/\bIlo\S*\s*[:;]?\s*(\d+)/i))?.[1],
     unitMassG: num(/Masa\s*R\s*[:;]?\s*(\d+(?:[.,]\d{1,2})?)/i, text),
     runnerMassG: num(/Masa\s*W\s*[:;]?\s*(\d+(?:[.,]\d{1,2})?)/i, text),
