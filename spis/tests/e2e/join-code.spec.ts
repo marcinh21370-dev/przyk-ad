@@ -31,10 +31,27 @@ test('Generuj kod: koordynator pokazuje kod QR, pracownik dołącza skanując go
   await expect(p2.getByRole('heading', { name: 'Test' })).toBeVisible();
   await expect(p2.getByText('Kartoteka: 150')).toBeVisible();
   await expect(p2.getByText('dołączono pakietem')).toBeVisible();
+  // The QR is drawn to the box size, not at 1 px per module.
+  const box = await qr.locator('svg').boundingBox();
+  expect(box!.width).toBeGreaterThan(250);
 
   // The joined copy can be removed from the phone.
   await p2.getByRole('button', { name: 'Usuń spis z tego telefonu' }).click();
   await p2.getByRole('dialog').getByRole('button', { name: 'Usuń spis' }).click();
   await expect(p2.getByRole('button', { name: /Test/ })).toHaveCount(0);
+  await other.close();
+});
+
+test('Kod tekstowy: koordynator wysyła kod z liter i cyfr, pracownik go wkleja', async ({ page, browser }) => {
+  await newInventory(page, { items: ITEMS });
+  await page.getByTestId('gen-code').click();
+  const code = await page.getByTestId('join-text').inputValue();
+  expect(code).toMatch(/^SPIS1\|/);
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await p2.goto('./');
+  await p2.getByRole('button', { name: 'Dołącz do spisu (kod)' }).click();
+  await p2.getByTestId('join-paste').fill(code);
+  await expect(p2.getByText('Kartoteka: 150')).toBeVisible();
   await other.close();
 });

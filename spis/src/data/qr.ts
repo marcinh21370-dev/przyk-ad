@@ -25,7 +25,12 @@ export function collector() {
     if (cid !== id) [id, parts] = [cid, new Array(+n).fill('')]; // a newer code restarts the collection
     parts[+i - 1] = data;
     const got = parts.filter(Boolean).length;
-    return { got, of: +n, text: got === +n ? strFromU8(inflateSync(unb64(parts.join('')))) : undefined };
+    if (got < +n) return { got, of: +n };
+    try {
+      return { got, of: +n, text: strFromU8(inflateSync(unb64(parts.join('')))) };
+    } catch {
+      return null; // a part cut short (half-pasted text): wait for the rest
+    }
   };
 }
 
@@ -40,5 +45,6 @@ export async function qrSvg(text: string): Promise<string> {
   })();
   const r = await (await writer).writeBarcode(text, { format: 'QRCode', ecLevel: 'L' });
   if (r.error) throw new Error(r.error);
-  return r.svg;
+  // Zint's SVG has only width/height, so CSS would enlarge the canvas but not the code: add a viewBox.
+  return r.svg.replace(/<svg width="(\d+)" height="(\d+)"/, '<svg viewBox="0 0 $1 $2" shape-rendering="crispEdges"');
 }
