@@ -14,6 +14,8 @@ import { exportJson, localTime, markBackup, share } from '../data/io';
 import { feedback, type Fb } from './feedback';
 import { applyKey, ask, cleanExpr, confirm, dialogOpen, go, Keypad, prettyExpr, useApp, useScan, type RawScan } from './common';
 import { Camera } from './Camera';
+import { patternFor, patternInText } from '../core/labelText';
+import { ocrText, upright } from '../ocr';
 import { addTare } from './Database';
 import { detailsPerSet, PartsList, patternMassG } from './Patterns';
 import { ScannerCheck } from './ScannerCheck';
@@ -179,6 +181,11 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
   async function onScan(rs: RawScan) {
     const s = S.current;
     if (!s || s.session.status !== 'open') return;
+    // Label folder: a part code (P_…) or a label name (OP-933-D) stands for the label's own code, unless the master file knows it.
+    if (!(await lookup(s.inv.id, rs.raw)).length) {
+      const pt = patternFor(rs.raw, await db.patterns.toArray());
+      if (pt && pt.code !== lookupKey(rs.raw)) rs = { ...rs, raw: pt.code };
+    }
     const a = appRef.current.settings;
     const scan = classify(rs.raw, rs.source, { replacement: a.replacement, separatorsOk: a.sepStatus === 'ok' }, rs.format);
     const p = s.pending;
@@ -734,6 +741,16 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
     await record(v, `Cofnięto: ${target.itemKey} ${qtyText(target)}`);
   }
 
+  /** A label without a barcode: its name (e.g. OP-933-D) is read from a photo and matched against the labels on the racks. */
+  async function labelPhoto(f: File) {
+    say('info', 'Odczyt tekstu etykiety… (pierwszy raz pobiera się czytnik, ok. 7 MB)');
+    const onRacks = new Set((await db.racks.toArray()).flatMap((r) => r.codes));
+    const text = await ocrText(upright(await createImageBitmap(f, { imageOrientation: 'from-image' })));
+    const pt = patternInText(text, (await db.patterns.toArray()).filter((x) => onRacks.has(x.code)));
+    if (!pt) return say('error', 'Na zdjęciu nie rozpoznano etykiety z regału. Zeskanuj kod albo wpisz nazwę („Kod ręcznie”).');
+    await onScan({ raw: pt.code, source: 'manual' });
+  }
+
   async function manualCode() {
     const a = await ask({ title: 'Wpisz kod', text: 'Ta sama walidacja co przy skanie. Znaki sterujące wpisz jako ⟨GS⟩ ⟨RS⟩ ⟨EOT⟩.', input: { label: 'Kod', placeholder: 'np. 5901234123457 lub L-A01' }, buttons: [{ id: 'cancel', label: 'Anuluj' }, { id: 'ok', label: 'Dalej', kind: 'primary' }] });
     if (a.id === 'ok' && a.value?.trim()) await onScan({ raw: a.value.trim(), source: 'manual' });
@@ -1032,6 +1049,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
 
           {p.pattern && (
             <div className="pattern-card" data-testid="pattern">
+              {p.pattern.image && <img className="part" src={p.pattern.image} alt="Detal" data-testid="pattern-image" />}
               {p.pattern.photo && <img src={p.pattern.photo} alt="Etykieta kartonu" />}
               <div>
                 <b>{p.pattern.name}</b>
@@ -1151,6 +1169,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
       <footer className="actions">
         <button onClick={() => { s.camera = !s.camera; bump(); }}>{s.camera ? 'Kamera ✕' : 'Kamera'}</button>
         <button onClick={() => run(manualCode)}>Kod ręcznie</button>
+        <label className="button">Zdjęcie etykiety<input type="file" accept="image/*" capture="environment" hidden data-testid="label-ocr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(() => labelPhoto(f)); }} /></label>
         {p ? <button onClick={() => { s.pending = null; say('info', 'Anulowano'); bump(); }}>Anuluj</button> : <button onClick={() => run(undoLast)}>Cofnij ostatni</button>}
         <button className="primary save" disabled={!canSave} onClick={() => run(save)}>Zapisz</button>
       </footer>
