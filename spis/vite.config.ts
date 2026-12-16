@@ -47,6 +47,7 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,wasm}', 'apple-touch-icon.png'], // manifest and its icons are added by the plugin
+        globIgnores: ['ocr/**'], // ~6.6 MB OCR engine: cached on first use (sw.ts), not on install
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),

@@ -6,3 +6,4 @@ public/icon-*.png
 public/apple-touch-icon.png
 test-results
 playwright-report
+public/ocr

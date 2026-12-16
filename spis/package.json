@@ -4,20 +4,22 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/gen-test-codes.mjs && vite",
+    "dev": "node scripts/gen-test-codes.mjs && node scripts/copy-ocr.mjs && vite",
     "codes": "node scripts/gen-test-codes.mjs",
-    "build": "node scripts/gen-test-codes.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/gen-test-codes.mjs && node scripts/copy-ocr.mjs && tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tesseract.js-data/pol": "^1.0.0",
     "barcode-detector": "^3.2.6",
     "dexie": "^4.4.7",
     "fflate": "^0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tesseract.js": "^6.0.1",
     "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
