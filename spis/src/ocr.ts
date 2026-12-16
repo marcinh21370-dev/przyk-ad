@@ -1,5 +1,5 @@
 /** Offline OCR of a label photo (Polish). The engine (~6.6 MB, public/ocr) loads only on first use. */
-export async function ocrText(img: ImageBitmap | Blob): Promise<string> {
+export async function ocrText(img: HTMLCanvasElement | Blob): Promise<string> {
   const { createWorker } = await import('tesseract.js');
   const base = new URL('ocr/', document.baseURI).href;
   const w = await createWorker('pol', 1, {
@@ -10,7 +10,7 @@ export async function ocrText(img: ImageBitmap | Blob): Promise<string> {
     cacheMethod: 'none', // the service worker caches the files
   });
   try {
-    return (await w.recognize(img as Blob)).data.text;
+    return (await w.recognize(img)).data.text;
   } finally {
     await w.terminate();
   }
