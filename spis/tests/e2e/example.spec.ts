@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { keypad, msg, save, scan, startSession } from './helpers';
 
 test('Przykład: jeden przycisk tworzy spis z kartoteką, aliasami, lokalizacjami i wagami; przykład da się policzyć', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./#/settings');
   await page.getByRole('button', { name: /Przykład krok po kroku/ }).click();
   await expect(page.getByRole('heading', { name: /Drobnica na wadze/ })).toBeVisible();
   await page.getByTestId('create-example').click();

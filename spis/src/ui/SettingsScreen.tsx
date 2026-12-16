@@ -23,6 +23,7 @@ export function SettingsScreen() {
   return (
     <Screen title="Ustawienia urządzenia" back="#/">
       <label className="field"><span>Nazwa urządzenia (w eksporcie)</span><input value={s.deviceName} onChange={(e) => set('deviceName', e.target.value)} /></label>
+      <button className="wide" onClick={() => go('#/example')}>Przykład krok po kroku (dla nowych użytkowników)</button>
       <h2>Skaner sprzętowy (tryb klawiatury)</h2>
       <label className="field"><span>Prefiks skanera (zalecany, np. ~; puste = rozpoznawanie po tempie)</span><input value={s.prefix} maxLength={1} onChange={(e) => set('prefix', e.target.value)} data-testid="set-prefix" /></label>
       <label className="field"><span>Próg odstępu między znakami [ms] (zmierz w Diagnostyce)</span><input type="number" inputMode="numeric" value={s.maxGap} onChange={(e) => set('maxGap', Number(e.target.value))} data-testid="set-gap" /></label>

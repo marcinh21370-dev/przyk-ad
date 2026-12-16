@@ -3,7 +3,8 @@ import type { Inventory, Session } from '../types';
 import { db, nowIso, openSession, uuid } from '../db';
 import { importPackage, importSessions } from '../data/io';
 import { decodeText } from '../core/csv';
-import { go, info, Screen, useApp } from './common';
+import { ask, go, info, Screen, useApp } from './common';
+import { QrScan } from './JoinCode';
 import { applyUpdate, useUpdateReady } from './update';
 
 export const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -49,10 +50,26 @@ export function Home() {
     go(`#/inv/${inv.id}`);
   };
 
-  const join = async (f: File | undefined) => {
-    if (!f) return;
+  const joinDialog = () => ask({
+    title: 'Dołącz do spisu',
+    text: 'Na telefonie koordynatora: spis → „Generuj kod”. Zeskanuj kod tutaj.',
+    render: (done) => (
+      <>
+        <QrScan onText={(t) => { done('x'); void joinText(t); }} />
+        <p className="hint">Bez aparatu: plik od koordynatora.</p>
+        <div className="row2">
+          <label className="button">Plik pakietu<input type="file" accept=".json,application/json" hidden data-testid="home-file-package" onChange={(e) => { done('x'); void join(e.target.files?.[0]); }} /></label>
+          <label className="button">Przywróć sesje (JSON)<input type="file" accept=".json,application/json" multiple hidden data-testid="home-file-sessions" onChange={(e) => { const f = e.target.files; done('x'); void importJson(f); }} /></label>
+        </div>
+      </>
+    ),
+    buttons: [{ id: 'x', label: 'Anuluj' }],
+  });
+
+  const join = async (f: File | undefined) => f && joinText(decodeText(await f.arrayBuffer()));
+  const joinText = async (text: string) => {
     try {
-      const inv = await importPackage(decodeText(await f.arrayBuffer()));
+      const inv = await importPackage(text);
       go(`#/inv/${inv.id}`);
     } catch (e) {
       await info('Nie wczytano pakietu', (e as Error).message);
@@ -120,12 +137,10 @@ export function Home() {
       ) : (
         <div className="row2">
           <button onClick={() => setForm(emptyInv)}>Nowy spis (koordynator)</button>
-          <label className="button">Dołącz (pakiet spisu)<input type="file" accept=".json,application/json" hidden data-testid="home-file-package" onChange={(e) => void join(e.target.files?.[0])} /></label>
-          <label className="button">Importuj sesje (JSON)<input type="file" accept=".json,application/json" multiple hidden data-testid="home-file-sessions" onChange={(e) => void importJson(e.target.files).finally(() => (e.target.value = ''))} /></label>
+          <button onClick={() => void joinDialog()}>Dołącz do spisu (kod)</button>
         </div>
       ))}
 
-      <button className="wide" onClick={() => go('#/example')}>Przykład krok po kroku (dla nowych użytkowników)</button>
 
       <h2>Narzędzia</h2>
       <div className="row2">
