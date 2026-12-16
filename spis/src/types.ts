@@ -129,7 +129,7 @@ export interface Photo { id: string; sessionId: string; entryId: string; ts: str
  * empty carton (tara), so a part-full carton is counted by weight without pouring it out. Masses in grams.
  */
 /** unitMassG = MasaR of the (first) detail; massR2G = MasaR of the second detail when the carton holds sets of two. taraG may be empty: tara is then picked from the list. */
-export interface CartonPattern { id: string; code: string; name: string; pcs: number; unitMassG: string; massR2G?: string; runnerMassG?: string; taraG: string; /** details the set consists of (e.g. the yellow labels' codes) */ parts?: { code: string; name: string }[]; note?: string; photo?: string; updatedAt: string }
+export interface CartonPattern { id: string; code: string; name: string; pcs: number; unitMassG: string; massR2G?: string; runnerMassG?: string; taraG: string; /** details the set consists of (e.g. the yellow labels' codes) */ parts?: { code: string; name: string }[]; note?: string; photo?: string; /** photo of the part itself (the housing), shown after the scan */ image?: string; updatedAt: string }
 
 /** Rack from the protected database: the codes (labels) that belong on it. Changed only in „Baza danych”. */
 export interface Rack { id: string; name: string; codes: string[]; names: Record<string, string>; /** label photos (data URL) by code */ photos?: Record<string, string>; updatedAt: string }

@@ -38,6 +38,49 @@ test('Folder etykiet: zdjęcie etykiety z tekstem uzupełnia pola (OCR offline)'
   await expect(page.getByTestId('pat-taraG')).toHaveValue('247.6');
 });
 
+/** A label picture drawn in the page (lines of text, black on white) as PNG bytes. */
+const textPng = async (page: Page, lines: string[]) => Buffer.from(await page.evaluate((ls) => {
+  const c = document.createElement('canvas'), x = c.getContext('2d')!;
+  c.width = 900; c.height = 80 + ls.length * 64;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000'; x.font = '36px sans-serif';
+  ls.forEach((l, i) => x.fillText(l, 30, 60 + i * 64));
+  return c.toDataURL('image/png').split(',')[1];
+}, lines), 'base64');
+
+test('Etykieta bez kodu kreskowego (OP-933-D): rozpoznana po nazwie, kodzie detalu i ze zdjęcia; po skanie zdjęcie detalu', async ({ page }) => {
+  await page.goto('./#/patterns');
+  await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
+  await page.getByTestId('pat-photo').setInputFiles({ name: 'e.png', mimeType: 'image/png', buffer: await textPng(page, ['Nazwa detalu:', 'OP-933-D', 'Granulat : ABS BIAŁY', 'Ilość : 400 sztuk']) });
+  await expect(page.getByText('Bez kodu kreskowego: kodem będzie nazwa (np. OP-933-D).')).toBeVisible({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect(page.getByTestId('pat-name')).toHaveValue('OP-933-D');
+  await expect(page.getByTestId('pat-pcs')).toHaveValue('400');
+  await page.getByTestId('pat-image').setInputFiles({ name: 'obudowa.png', mimeType: 'image/png', buffer: labelPng('5901234123457') });
+  await expect(page.getByTestId('pat-image-view')).toBeVisible();
+  await page.getByRole('button', { name: '+ Dodaj detal' }).click();
+  await page.getByTestId('part-code').last().fill('P_008.01.00933.07.01');
+  await page.getByRole('button', { name: 'Zapisz etykietę' }).click();
+  await expect(page.getByText('400 szt.')).toBeVisible();
+  await toRack1(page, 'OP-933-D');
+
+  await newInventory(page);
+  await startSession(page, { mode: 'b' });
+  await atRack1(page);
+  const found = async () => {
+    await expect(page.getByTestId('pattern')).toContainText('OP-933-D', { timeout: 90_000 });
+    await expect(page.getByTestId('pattern-image')).toBeVisible();
+    await page.getByRole('button', { name: 'Anuluj' }).click();
+  };
+  await page.getByRole('button', { name: 'Kod ręcznie' }).click(); // 1. by name
+  await page.getByRole('dialog').getByRole('textbox').fill('op-933-d');
+  await page.getByRole('dialog').getByRole('button', { name: 'Dalej' }).click();
+  await found();
+  await scan(page, 'P_008.01.00933.07.01'); // 2. by a part code (QR / scanner)
+  await found();
+  await page.getByTestId('label-ocr').setInputFiles({ name: 'z.png', mimeType: 'image/png', buffer: await textPng(page, ['Nazwa detalu:', 'OP-933-D', 'Ilość : 400 sztuk']) }); // 3. photo of the label text
+  await found();
+});
+
 test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan → etykieta i wzorzec → waga z wzorca minus tara, tara edytowalna', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Baza danych' }).click();
