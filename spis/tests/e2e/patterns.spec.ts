@@ -51,9 +51,10 @@ test('Etykieta bez kodu kreskowego (OP-933-D): rozpoznana po nazwie, kodzie deta
   await page.goto('./#/patterns');
   await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
   await page.getByTestId('pat-photo').setInputFiles({ name: 'e.png', mimeType: 'image/png', buffer: await textPng(page, ['Nazwa detalu:', 'OP-933-D', 'Granulat : ABS BIAŁY', 'Ilość : 400 sztuk']) });
-  await expect(page.getByText('Bez kodu kreskowego: kodem będzie nazwa (np. OP-933-D).')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText('Bez kodu kreskowego: kodem jest nazwa detalu (np. OP-933-D).')).toBeVisible({ timeout: 90_000 });
   await page.getByRole('button', { name: 'OK' }).click();
-  await expect(page.getByTestId('pat-name')).toHaveValue('OP-933-D');
+  await expect(page.getByTestId('pat-name')).toHaveValue('OP-933-D biały'); // colour added from „Granulat : ABS BIAŁY”
+  await expect(page.getByTestId('pat-code')).toHaveValue('OP-933-D');
   await expect(page.getByTestId('pat-pcs')).toHaveValue('400');
   await page.getByTestId('pat-image').setInputFiles({ name: 'obudowa.png', mimeType: 'image/png', buffer: labelPng('5901234123457') });
   await expect(page.getByTestId('pat-image-view')).toBeVisible();
