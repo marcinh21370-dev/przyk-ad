@@ -1,3 +1,4 @@
+import { deflateSync, crc32 } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 
@@ -121,3 +122,41 @@ export async function startSession(page: Page, o: { mode?: keyof typeof MODE; ch
 }
 
 export const save = (page: Page) => page.getByRole('button', { name: 'Zapisz', exact: true }).click();
+
+/** EAN-13 bars, as in offline-camera.spec.ts. */
+function ean13Bits(code: string) {
+  const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+  const R = L.map((p) => [...p].map((c) => (c === '0' ? '1' : '0')).join(''));
+  const G = R.map((p) => [...p].reverse().join(''));
+  const PAR = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+  const d = [...code].map(Number);
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) bits += (PAR[d[0]][i - 1] === 'L' ? L : G)[d[i]];
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += R[d[i]];
+  return bits + '101';
+}
+
+/** "Photo of a carton label": grey PNG with the label's EAN-13. */
+export function labelPng(code: string) {
+  const W = 600, H = 300, M = 4, bits = ean13Bits(code), x0 = (W - bits.length * M) / 2;
+  const rows: Buffer[] = [];
+  for (let y = 0; y < H; y++) {
+    const row = Buffer.alloc(1 + W, 240);
+    row[0] = 0;
+    if (y > 60 && y < 240) for (let x = 0; x < bits.length * M; x++) if (bits[Math.floor(x / M)] === '1') row[1 + x0 + x] = 20;
+    rows.push(row);
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4), crc = Buffer.alloc(4), td = Buffer.concat([Buffer.from(type), data]);
+    len.writeUInt32BE(data.length);
+    crc.writeUInt32BE(crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(W, 0);
+  ihdr.writeUInt32BE(H, 4);
+  ihdr.set([8, 0, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+}
+
