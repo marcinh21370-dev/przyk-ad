@@ -1,11 +1,24 @@
 import { expect, test } from '@playwright/test';
+import { type Page, expect as ex } from '@playwright/test';
 import { counts, keypad, labelPng, msg, newInventory, save, scan, startSession } from './helpers';
+
+/** The folder is used while counting only through racks: assign the label to Regał 1. */
+async function toRack1(page: Page, label: string) {
+  await page.goto('./#/db');
+  await page.getByTestId('rack-row').filter({ hasText: 'Regał 1' }).click();
+  await page.getByRole('checkbox', { name: new RegExp(label) }).click();
+  await ex(page.getByTestId('rack-codes')).toContainText(label);
+}
+const atRack1 = async (page: Page) => {
+  await page.getByText(/Regały z bazy/).click();
+  await page.getByRole('button', { name: 'Regał 1', exact: true }).click();
+};
 
 test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan → etykieta i wzorzec → waga z wzorca minus tara, tara edytowalna', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Baza danych' }).click();
-  await page.getByRole('button', { name: /Wzorce kartonów/ }).click();
-  await page.getByRole('button', { name: 'Dodaj wzorzec' }).click();
+  await page.getByRole('button', { name: /Folder etykiet/ }).click();
+  await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
   await page.getByTestId('pat-photo').setInputFiles({ name: 'etykieta.png', mimeType: 'image/png', buffer: labelPng('2000000137254') });
   await expect(page.getByTestId('pat-code')).toHaveValue('2000000137254', { timeout: 20_000 });
   await page.getByTestId('pat-name').fill('KOMPLET OP-1003-D,E biały');
@@ -14,12 +27,13 @@ test('Wzorzec kartonu: zdjęcie etykiety (kod odczytany ze zdjęcia) → skan �
   await page.getByTestId('pat-runnerMassG').fill('31,68');
   await page.getByTestId('pat-taraG').fill('247,6');
   await page.getByTestId('pat-note').fill('OP-1003-D spód + OP-1003-E góra');
-  await page.getByRole('button', { name: 'Zapisz wzorzec' }).click();
+  await page.getByRole('button', { name: 'Zapisz etykietę' }).click();
   await expect(page.getByText('200 szt. · MasaR 24,36 g · tara 247,6 g')).toBeVisible();
+  await toRack1(page, 'KOMPLET OP-1003-D,E biały');
 
   await newInventory(page, { scales: [{ name: 'Waga gramowa', unit: 'g', d: '0,1' }] });
   await startSession(page, { mode: 'b' });
-  await scan(page, 'L-A01-01');
+  await atRack1(page);
   await scan(page, '2000000137254');
   const card = page.getByTestId('pattern');
   await expect(card).toContainText('KOMPLET OP-1003-D,E biały');
@@ -54,18 +68,29 @@ test('Komplet dwóch detali: suma MasaR; tara wybrana z listy, nowa tara dodana 
   await expect(page.getByTestId('tares')).toContainText('Skrzynka — 500 g');
 
   await page.goto('./#/patterns');
-  await page.getByRole('button', { name: 'Dodaj wzorzec' }).click();
+  await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
   await page.getByTestId('pat-code').fill('2000000137254');
   await page.getByTestId('pat-name').fill('KOMPLET OP-1003-D,E');
   await page.getByTestId('pat-pcs').fill('200');
   await page.getByTestId('pat-unitMassG').fill('12,18');
   await page.getByTestId('pat-massR2G').fill('12,18');
-  await page.getByRole('button', { name: 'Zapisz wzorzec' }).click(); // no tara on the pattern
+  await page.getByRole('button', { name: 'Zapisz etykietę' }).click(); // no tara on the pattern
   await expect(page.getByText('MasaR 12,18 g + 12,18 g = 24,36 g')).toBeVisible();
+  // A second label stays only in the folder: photo + name, no data, not on any rack.
+  await page.getByRole('button', { name: 'Dodaj etykietę' }).click();
+  await page.getByTestId('pat-code').fill('5901234123457');
+  await page.getByTestId('pat-name').fill('Luźna etykieta');
+  await page.getByRole('button', { name: 'Zapisz etykietę' }).click();
+  await expect(page.getByText('Luźna etykieta')).toBeVisible();
+  await toRack1(page, 'KOMPLET OP-1003-D,E');
 
   await newInventory(page, { scales: [{ name: 'Waga gramowa', unit: 'g', d: '0,1' }] });
   await startSession(page, { mode: 'b' });
-  await scan(page, 'L-A01-01');
+  await atRack1(page);
+  await scan(page, '5901234123457');
+  await expect(page.getByTestId('qty')).toBeVisible();
+  await expect(page.getByTestId('pattern')).toHaveCount(0); // in the folder but not on a rack: not used
+  await page.getByRole('button', { name: 'Anuluj' }).click();
   await scan(page, '2000000137254');
   await page.getByRole('button', { name: 'Waga z wzorca' }).click();
   await expect(page.getByTestId('tara-pick')).toHaveValue('manual');

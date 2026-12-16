@@ -75,8 +75,8 @@ export function Database() {
         ))}
       </ul>
       <button className="wide" onClick={() => void add()}>Dodaj regał</button>
-      <h2>Wzorce kartonów</h2>
-      <button className="wide" onClick={() => go('#/patterns')}>Wzorce kartonów (zdjęcia etykiet, sztuki, masy, tara)</button>
+      <h2>Folder etykiet</h2>
+      <button className="wide" onClick={() => go('#/patterns')}>Folder etykiet (zdjęcia, sztuki, MasaR, tara)</button>
       <h2>Tary</h2>
       <p className="hint">Masy pustych opakowań. Przy ważeniu wybiera się je z listy.</p>
       <ul className="rows" data-testid="tares">
@@ -214,7 +214,7 @@ export function RackEdit({ rackId }: { rackId: string }) {
           </li>
         ))}
       </ul>
-      {!rack.codes.length && <p className="muted small">Brak etykiet. Zeskanuj je skanerem, wpisz poniżej albo zaznacz wzorce kartonów.</p>}
+      {!rack.codes.length && <p className="muted small">Brak etykiet. Zeskanuj je skanerem, wpisz poniżej albo zaznacz z folderu etykiet.</p>}
 
       <h2>Dodaj etykietę</h2>
       <p className="hint">Zeskanuj kod skanerem albo kamerą (dodaje się sam), wpisz go ręcznie albo dodaj zdjęcie etykiety — kod odczyta się ze zdjęcia. Dotknij przypiętej etykiety, żeby zobaczyć podgląd i dodać zdjęcie.</p>
@@ -233,11 +233,11 @@ export function RackEdit({ rackId }: { rackId: string }) {
 
       {patterns.length > 0 && (
         <>
-          <h2>Wzorce kartonów</h2>
+          <h2>Z folderu etykiet</h2>
           {patterns.map((p) => (
             <label className="check-inline" key={p.id}>
               <input type="checkbox" checked={rack.codes.includes(p.code)} onChange={(e) => void (e.target.checked ? attach(p.code, p.name) : detach(p.code))} />
-              <span>{p.name} <span className="small muted mono">{p.code}</span>{owners.get(p.code) ? <span className="small muted"> · na: {owners.get(p.code)}</span> : null}</span>
+              {p.photo && <img className="mini" src={p.photo} alt="" />}<span>{p.name} <span className="small muted mono">{p.code}</span>{owners.get(p.code) ? <span className="small muted"> · na: {owners.get(p.code)}</span> : null}</span>
             </label>
           ))}
         </>

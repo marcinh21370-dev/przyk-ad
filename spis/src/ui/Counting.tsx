@@ -225,7 +225,8 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
 
   async function start(scan: Scan, label: Label, di?: Record<string, string>) {
     const p: Pending = { scan, raws: [scan.raw], label, di, factor: '1', step: 'wait', vals: {}, field: 'qty', counter: 0, dirty: false };
-    if (label.codes.length) p.pattern = await db.patterns.where('code').equals(lookupKey(label.codes[0])).first();
+    // The label folder counts only through the racks: a label not assigned to any rack is not used here.
+    if (label.codes.length && (await rackOf([label.codes[0]]))) p.pattern = await db.patterns.where('code').equals(lookupKey(label.codes[0])).first();
     st().pending = p;
     await resolveAndDecide(p);
   }
@@ -1018,7 +1019,7 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
               {p.pattern.photo && <img src={p.pattern.photo} alt="Etykieta kartonu" />}
               <div>
                 <b>{p.pattern.name}</b>
-                <div className="small">Pełny karton: <b>{p.pattern.pcs} szt.</b> · MasaR: {p.pattern.massR2G ? `${pl(p.pattern.unitMassG)} + ${pl(p.pattern.massR2G)} = ${pl(patternMassG(p.pattern))}` : pl(p.pattern.unitMassG)} g{p.pattern.runnerMassG ? ` (z wlewkiem ${pl(p.pattern.runnerMassG)} g)` : ''} {p.pattern.taraG ? ` · tara: ${pl(p.pattern.taraG)} g` : ''}</div>
+                <div className="small">{p.pattern.pcs > 0 && <>Pełny karton: <b>{p.pattern.pcs} szt.</b> · </>}{p.pattern.unitMassG && `MasaR: ${p.pattern.massR2G ? `${pl(p.pattern.unitMassG)} + ${pl(p.pattern.massR2G)} = ${pl(patternMassG(p.pattern))}` : pl(p.pattern.unitMassG)} g`}{p.pattern.runnerMassG ? ` (z wlewkiem ${pl(p.pattern.runnerMassG)} g)` : ''} {p.pattern.taraG ? ` · tara: ${pl(p.pattern.taraG)} g` : ''}</div>
                 {p.pattern.note && <div className="small muted">{p.pattern.note}</div>}
               </div>
             </div>
@@ -1102,8 +1103,8 @@ export function Counting({ sessionId, view }: { sessionId: string; view?: string
               {preview && <div className={`preview ${preview.error ? 'err' : ''}`}>{preview.error ?? `= ${pl(preview.value!)} ${unitLabel(unit)}`}</div>}
               {p.step === 'qty' && p.pattern && (
                 <div className="row2">
-                  <button onClick={() => { p.vals.qty = String(p.pattern!.pcs); bump(); }}>Pełny karton: {p.pattern.pcs}</button>
-                  <button className="primary" onClick={() => { startPatternWeight(p); bump(); }}>Waga z wzorca</button>
+                  {p.pattern.pcs > 0 && <button onClick={() => { p.vals.qty = String(p.pattern!.pcs); bump(); }}>Pełny karton: {p.pattern.pcs}</button>}
+                  {p.pattern.unitMassG && <button className="primary" onClick={() => { startPatternWeight(p); bump(); }}>Waga z wzorca</button>}
                 </div>
               )}
               {p.step === 'qty' && (

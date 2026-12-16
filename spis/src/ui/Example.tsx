@@ -118,9 +118,10 @@ export function Example() {
         <li>Masa całości <i>12</i> → wynik „1000 ± 13 szt. (szacunek; U orientacyjna)” → <b>Zapisz</b>.</li>
         <li>Na kolejnej półce aplikacja podsunie tę próbkę: ważysz tylko całość.</li>
       </Step>
-      <Step n={10} title="Karton w połowie pełny — wzorzec kartonu" does="Wzorzec to zdjęcie etykiety kartonu i jej dane: sztuk w pełnym kartonie, MasaR (dla kompletu dwóch detali: MasaR obu), tara. Po zeskanowaniu kodu kartonu widać etykietę, a „Waga z wzorca” liczy sztuki bez wysypywania: (masa kartonu − tara) ÷ MasaR (komplet: suma MasaR). Tarę wybiera się z listy albo dodaje: nazwa + gramy." needs="wzorzec (Ekran główny → Baza danych → Wzorce kartonów → Dodaj: zdjęcie etykiety, kod odczyta się sam); waga w ustawieniach spisu.">
-        <li>Baza danych → Wzorce kartonów → <b>Dodaj wzorzec</b> → zdjęcie etykiety → sztuk <i>200</i>, MasaR <i>24,36</i> g, tara <i>247,6</i> g → <b>Zapisz</b>.</li>
-        <li>Przy liczeniu zeskanuj kod kartonu → karta z etykietą → <b>Pełny karton: 200</b> albo <b>Waga z wzorca</b>.</li>
+      <Step n={10} title="Karton w połowie pełny — wzorzec kartonu" does="Wzorzec to zdjęcie etykiety kartonu i jej dane: sztuk w pełnym kartonie, MasaR (dla kompletu dwóch detali: MasaR obu), tara. Po zeskanowaniu kodu kartonu widać etykietę, a „Waga z wzorca” liczy sztuki bez wysypywania: (masa kartonu − tara) ÷ MasaR (komplet: suma MasaR). Tarę wybiera się z listy albo dodaje: nazwa + gramy." needs="wzorzec (Ekran główny → Baza danych → Folder etykiet → Dodaj etykietę: zdjęcie, kod odczyta się sam; potem przypisz ją do regału); waga w ustawieniach spisu.">
+        <li>Baza danych → Folder etykiet → <b>Dodaj etykietę</b> → zdjęcie etykiety → sztuk <i>200</i>, MasaR <i>24,36</i> g, tara <i>247,6</i> g → <b>Zapisz</b>.</li>
+        <li>Baza danych → Regał 1 → zaznacz etykietę w „Z folderu etykiet”.</li>
+        <li>Przy liczeniu ustaw Regał 1 i zeskanuj kod kartonu → karta z etykietą → <b>Pełny karton: 200</b> albo <b>Waga z wzorca</b>.</li>
         <li>Wpisz masę kartonu, np. <i>2683,6</i> g → „= 100 szt.” → <b>Zapisz</b>.</li>
       </Step>
       <Step n={11} title="Liczenie ze zdjęcia" does="Zdjęcie tacy z podkładkami: znaczniki stawiasz palcem, „Podpowiedz” proponuje je automatycznie, a zlepione obiekty oznacza na żółto. Ilość to zatwierdzona liczba znaczników; miniatura zostaje jako dowód." needs="aparat, kontrastowe tło, części nie leżą na sobie.">
