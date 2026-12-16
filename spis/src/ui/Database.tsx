@@ -3,6 +3,7 @@ import type { CartonPattern, Rack } from '../types';
 import { db, nowIso, uuid } from '../db';
 import { classify, labelOf } from '../core/scan';
 import { lookupKey } from '../core/gtin';
+import { Camera } from './Camera';
 import { ask, confirm, go, info, Screen, useApp, useScan } from './common';
 import { feedback } from './feedback';
 
@@ -109,12 +110,14 @@ export function RackEdit({ rackId }: { rackId: string }) {
   };
 
   // Scanning on this screen attaches the label to the rack.
-  useScan((rs) => {
-    const p = classify(rs.raw, rs.source, { replacement: app.settings.replacement, separatorsOk: true }, rs.format).parsed;
+  const read = (raw: string, source: Parameters<typeof classify>[1], format?: string) => {
+    const p = classify(raw, source, { replacement: app.settings.replacement, separatorsOk: true }, format).parsed;
     const c = labelOf(p).codes[0];
     if (p.kind === 'error' || !c) return void feedback('error');
     void attach(c, patterns.find((x) => x.code === lookupKey(c))?.name);
-  });
+  };
+  useScan((rs) => read(rs.raw, rs.source, rs.format));
+  const [cam, setCam] = useState(false);
 
   if (!rack) return <Screen title="Regał" back="#/db">Ładowanie…</Screen>;
   const pname = new Map(patterns.map((p) => [p.code, p.name]));
@@ -131,7 +134,9 @@ export function RackEdit({ rackId }: { rackId: string }) {
       {!rack.codes.length && <p className="muted small">Brak etykiet. Zeskanuj je skanerem, wpisz poniżej albo zaznacz wzorce kartonów.</p>}
 
       <h2>Dodaj etykietę</h2>
-      <p className="hint">Zeskanuj kod skanerem (dodaje się sam) albo wpisz go ręcznie.</p>
+      <p className="hint">Zeskanuj kod skanerem albo kamerą (dodaje się sam) albo wpisz go ręcznie.</p>
+      <button className="wide" onClick={() => setCam(!cam)} data-testid="rack-camera">{cam ? 'Wyłącz kamerę' : 'Skanuj kamerą'}</button>
+      {cam && <Camera onDetect={(raw, format) => read(raw, 'camera', format)} onClose={() => setCam(false)} />}
       <div className="row2">
         <label className="field"><span>Kod</span><input inputMode="text" value={code} onChange={(e) => setCode(e.target.value)} data-testid="rack-code" /></label>
         <label className="field"><span>Nazwa (opcjonalnie)</span><input value={name} onChange={(e) => setName(e.target.value)} data-testid="rack-name" /></label>
