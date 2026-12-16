@@ -46,9 +46,11 @@ export function Patterns() {
     try {
       if (!code) throw new Error('Podaj kod kreskowy');
       if (!form.name.trim()) throw new Error('Podaj nazwę');
-      if (!Number.isInteger(pcs) || pcs <= 0) throw new Error('Sztuk w kartonie: liczba całkowita większa od 0');
+      // Pieces and masses are optional: a label in the folder may be just a photo; weighing needs MasaR.
+      if (form.pcs.trim() && (!Number.isInteger(pcs) || pcs <= 0)) throw new Error('Sztuk w kartonie: liczba całkowita większa od 0');
       const pos = (k: string, v: string) => { if (parseDecimal(num(v)).n <= 0n) throw new Error(`${k}: liczba większa od 0`); };
-      pos('MasaR detalu 1', form.unitMassG);
+      if (form.unitMassG.trim()) pos('MasaR detalu 1', form.unitMassG);
+      else if (form.massR2G?.trim()) throw new Error('Najpierw MasaR detalu 1');
       if (form.massR2G?.trim()) pos('MasaR detalu 2', form.massR2G);
       if (form.taraG.trim()) pos('Tara', form.taraG);
       if (form.runnerMassG?.trim()) parseDecimal(num(form.runnerMassG));
@@ -57,7 +59,7 @@ export function Patterns() {
     }
     const other = await db.patterns.where('code').equals(code).first();
     if (other && other.id !== form.id && !(await confirm('Kod już ma wzorzec', `„${other.name}” używa tego kodu. Zastąpić go?`, 'Zastąp'))) return;
-    const p: CartonPattern = { ...form, code, pcs, name: form.name.trim(), unitMassG: num(form.unitMassG), massR2G: num(form.massR2G ?? '') || undefined, taraG: num(form.taraG), runnerMassG: num(form.runnerMassG ?? '') || undefined, note: form.note?.trim() || undefined, updatedAt: nowIso() };
+    const p: CartonPattern = { ...form, code, pcs: form.pcs.trim() ? pcs : 0, name: form.name.trim(), unitMassG: num(form.unitMassG), massR2G: num(form.massR2G ?? '') || undefined, taraG: num(form.taraG), runnerMassG: num(form.runnerMassG ?? '') || undefined, note: form.note?.trim() || undefined, updatedAt: nowIso() };
     await db.transaction('rw', db.patterns, async () => {
       if (other && other.id !== p.id) await db.patterns.delete(other.id);
       await db.patterns.put(p);
@@ -82,7 +84,7 @@ export function Patterns() {
 
   if (form) {
     return (
-      <Screen title="Wzorzec kartonu" back="#/patterns">
+      <Screen title="Etykieta" back="#/patterns">
         <p className="hint">Przepisz dane z etykiety kartonu. Zdjęcie etykiety pokaże się przy skanie, a kod odczyta się z niego sam, jeśli jest widoczny.</p>
         {form.photo && <img className="evidence" src={form.photo} alt="Zdjęcie etykiety" />}
         <div className="row2">
@@ -98,27 +100,27 @@ export function Patterns() {
         {text('runnerMassG', 'Masa z wlewkiem [g] (informacyjnie)', 'Np. „MasaW”. Nie jest używana do liczenia.', 'decimal')}
         {text('taraG', 'Tara domyślna [g] (opcjonalnie)', '„Tara” z etykiety. Przy ważeniu tarę wybiera się z listy albo wpisuje.', 'decimal')}
         {text('note', 'Uwagi', 'Np. skład kompletu: OP-1003-D spód + OP-1003-E góra.')}
-        <button className="primary wide" onClick={() => void save()}>Zapisz wzorzec</button>
-        {list.some((p) => p.id === form.id) && <button className="danger wide" onClick={() => void remove(list.find((p) => p.id === form.id)!)}>Usuń wzorzec</button>}
+        <button className="primary wide" onClick={() => void save()}>Zapisz etykietę</button>
+        {list.some((p) => p.id === form.id) && <button className="danger wide" onClick={() => void remove(list.find((p) => p.id === form.id)!)}>Usuń etykietę</button>}
       </Screen>
     );
   }
 
   return (
-    <Screen title="Wzorce kartonów" back="#/db">
-      <p className="hint">Wzorzec to zdjęcie etykiety kartonu z jej danymi. Przy liczeniu zeskanuj kod kartonu: zobaczysz etykietę, a „Waga z wzorca” przeliczy masę na sztuki bez wysypywania (masa brutto − tara) ÷ MasaR (dla kompletu dwóch detali: suma ich MasaR)</p>
-      <button className="primary wide" onClick={() => setForm(empty())}>Dodaj wzorzec</button>
+    <Screen title="Folder etykiet" back="#/db">
+      <p className="hint">Wszystkie etykiety ze zdjęciami. Stąd przypisujesz je do regałów (Baza danych → regał). Przy liczeniu liczą się tylko etykiety przypisane do regałów: wtedy po skanie widać zdjęcie i dane, a z MasaR „Waga z wzorca” przelicza masę na sztuki: (masa − tara) ÷ MasaR.</p>
+      <button className="primary wide" onClick={() => setForm(empty())}>Dodaj etykietę</button>
       <ul className="list">
         {list.map((p) => (
           <li key={p.id}>
-            <button className="row pattern-row" onClick={() => setForm({ ...p, pcs: String(p.pcs), massR2G: p.massR2G ?? '', runnerMassG: p.runnerMassG ?? '', note: p.note ?? '' })}>
+            <button className="row pattern-row" onClick={() => setForm({ ...p, pcs: p.pcs ? String(p.pcs) : '', massR2G: p.massR2G ?? '', runnerMassG: p.runnerMassG ?? '', note: p.note ?? '' })}>
               {p.photo && <img src={p.photo} alt="" />}
-              <span><b>{p.name}</b><br /><span className="small muted mono">{p.code}</span><br /><span className="small">{p.pcs} szt. · MasaR {p.massR2G ? `${g(p.unitMassG)} + ${g(p.massR2G)} = ${g(patternMassG(p))}` : g(p.unitMassG)} · tara {g(p.taraG)}</span></span>
+              <span><b>{p.name}</b><br /><span className="small muted mono">{p.code}</span><br /><span className="small">{[p.pcs && `${p.pcs} szt.`, p.unitMassG && `MasaR ${p.massR2G ? `${g(p.unitMassG)} + ${g(p.massR2G)} = ${g(patternMassG(p))}` : g(p.unitMassG)}`, p.taraG && `tara ${g(p.taraG)}`].filter(Boolean).join(' · ')}</span></span>
             </button>
           </li>
         ))}
       </ul>
-      {!list.length && <p className="muted">Brak wzorców.</p>}
+      {!list.length && <p className="muted">Folder jest pusty.</p>}
     </Screen>
   );
 }
