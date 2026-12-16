@@ -100,7 +100,7 @@ export async function exportXlsx(sessionId: string) {
     code, name, marks.get(code) === 'loc_empty' ? 'pusta' : marks.get(code) === 'loc_done' ? 'zakończona' : counted.has(code) ? 'w toku' : 'niepoliczona', counted.get(code) ?? 0,
   ])];
   const info: Cell[][] = [['Pole', 'Wartość'],
-    ['Spis', inventory.name], ['Pole spisowe', inventory.area], ['Cut-off', inventory.cutoff], ['Zespół', inventory.team], ['Osoba mat. odpowiedzialna', inventory.responsible],
+    ['Spis', inventory.name], ['Pole spisowe', inventory.area], ['Zespół', inventory.team], ['Osoba mat. odpowiedzialna', inventory.responsible],
     ['Sesja', session.id], ['Runda', session.round], ['Osoba / zespół', session.person], ['Urządzenie', session.deviceName], ['Status sesji', session.status === 'open' ? 'otwarta' : 'zamknięta'],
     ['Eksport', localTime(new Date().toISOString())], ['Uwaga', 'Szacunki (± U, U = 2u) nie są liczbami dokładnymi; decyzję podejmuje komisja.']];
   const bytes = buildXlsx([

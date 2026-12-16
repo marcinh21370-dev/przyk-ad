@@ -20,7 +20,7 @@ function Sheet({ inv, session, rows, total }: { inv: Inventory; session?: Sessio
       <table className="head">
         <tbody>
           <tr><th>Spis</th><td>{inv.name}</td><th>Pole spisowe</th><td>{inv.area}</td></tr>
-          <tr><th>Cut-off</th><td>{inv.cutoff.replace('T', ' ')}</td><th>Zespół spisowy</th><td>{inv.team}</td></tr>
+          <tr><th>Zespół spisowy</th><td colSpan={3}>{inv.team}</td></tr>
           <tr><th>Osoba materialnie odpowiedzialna</th><td>{inv.responsible}</td><th>Osoba licząca / runda</th><td>{session ? `${session.person} / ${session.round}` : ''}</td></tr>
           <tr><th>Rozpoczęto</th><td>{session ? localTime(session.createdAt) : ''}</td><th>Urządzenie</th><td>{session?.deviceName ?? ''}</td></tr>
         </tbody>

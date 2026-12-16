@@ -76,14 +76,14 @@ Pierwsze otwarcie musi być online. Potem aplikacja działa w całości bez siec
 
 **Komputer ze skanerem USB (Chrome lub Edge):** ikona instalacji na pasku adresu. Skaner ustaw w trybie klawiatury z sufiksem Enter. Zalecany prefiks `~` (ustaw go w skanerze i w aplikacji: **Ustawienia → Prefiks skanera**) i włączony identyfikator AIM.
 
-**Kody testowe do druku:** na ekranie głównym przycisk **Kody testowe (druk)**, czyli strona `kody-testowe.html`. Jest na niej m.in. etykieta testowa skanera (SKN-11).
+**Kody testowe do druku:** strona `kody-testowe.html` (adres aplikacji + `kody-testowe.html`). Jest na niej m.in. etykieta testowa skanera (SKN-11).
 
 ---
 
 ## Instrukcja spisu (dla liczących)
 
 **Przed spisem (koordynator)**
-1. **Nowy spis**: nazwa, pole spisowe, cut-off, zespół, osoba materialnie odpowiedzialna.
+1. **Nowy spis**: nazwa, pole spisowe, zespół, osoba materialnie odpowiedzialna.
 2. Opcjonalnie wczytaj `kartoteka.csv`, `aliasy.csv` i `lokalizacje.csv` (bez ilości). Sprawdź raport importu.
 3. **Ustawienia spisu**: prefiks etykiet lokalizacji (domyślnie `L-`), prefiks numerów inwentarzowych, **wagi** (działka d, a jeśli jest świadectwo wzorcowania — niepewność standardowa u = U/2) i **typy rolek** (zmierzona średnica piasty).
 4. **Generuj kod**: telefon koordynatora pokazuje kod QR (kilka części, zmieniają się same). Na pozostałych telefonach: **Dołącz do spisu (kod)** i aparat na kod. Bez aparatu: **Eksportuj pakiet spisu (plik)** i w oknie „Dołącz” → **Plik pakietu**.
@@ -120,4 +120,4 @@ Pierwsze otwarcie musi być online. Potem aplikacja działa w całości bez siec
 3. Koordynator importuje sesje rundy 2 → raport różnic: zgodne / różnica / nieokreślona. Szacunki są zgodne, gdy |Δ| ≤ 2·√(u₁² + u₂²). Dotknięcie pozycji pokazuje pełną historię wpisów. Decyzję o różnicach podejmuje komisja.
 4. W trakcie sesji rundy 2 urządzenie ukrywa dane innych sesji (także na urządzeniu koordynatora). W rundzie 2 część wyborów „plomba nienaruszona” jest losowo kierowana do potwierdzenia wagą.
 
-**Problemy ze skanerem:** **Diagnostyka skanera** pokazuje surowy odczyt (⟨GS⟩, ⟨RS⟩, ⟨EOT⟩), odstępy między znakami i wynik parsera. Gdy skan „nie wchodzi”, a znaki pojawiają się w polach, ustaw prefiks albo podnieś próg odstępu. Zawsze można też użyć **Kod ręcznie** (ta sama walidacja).
+**Problemy ze skanerem:** ekran **Diagnostyka skanera** (adres aplikacji + `#/diag`) pokazuje surowy odczyt (⟨GS⟩, ⟨RS⟩, ⟨EOT⟩), odstępy między znakami i wynik parsera. Gdy skan „nie wchodzi”, a znaki pojawiają się w polach, ustaw prefiks albo podnieś próg odstępu. Zawsze można też użyć **Kod ręcznie** (ta sama walidacja).

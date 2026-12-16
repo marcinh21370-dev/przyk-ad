@@ -33,7 +33,7 @@ async function createExample() {
   parseAliases(ALIASY, items);
   const { locations } = parseLocations(LOKALIZACJE, id);
   const inv: Inventory = {
-    id, name: 'Przykład — podkładki', area: 'Magazyn A (przykład)', cutoff: nowIso().slice(0, 16), team: 'Jan Kowalski, Anna Nowak',
+    id, name: 'Przykład — podkładki', area: 'Magazyn A (przykład)', cutoff: '', team: 'Jan Kowalski, Anna Nowak',
     responsible: 'Piotr Wiśniewski', createdAt: nowIso(), coordinator: true, itemCount: items.length, locationCount: locations.length,
     config: {
       locationPrefix: 'L-', assetPrefix: 'INV-', xrayDelta: '', uD: '1',
@@ -68,7 +68,7 @@ export function Example() {
   return (
     <Screen title="Przykład krok po kroku" back="#/settings">
       <p>Cały spis na przykładzie <b>podkładek</b> w małym magazynie: od założenia spisu do raportu i wydruku.</p>
-      <p className="hint">Kody z przykładu są na stronie „Kody testowe (druk)”: wydrukuj ją albo otwórz na drugim ekranie i skanuj kamerą. Każdy kod można też wpisać: „Kod ręcznie”.</p>
+      <p className="hint">Każdy kod z przykładu można wpisać: „Kod ręcznie”.</p>
       <button className="primary wide" onClick={() => void createExample()} data-testid="create-example">Utwórz przykładowy spis (kroki 1–3 gotowe)</button>
       <div className="row3">
         <button onClick={csv('kartoteka.csv', KARTOTEKA)}>kartoteka.csv</button>
@@ -78,9 +78,9 @@ export function Example() {
       <p className="hint">Pliki CSV z przykładu — wzór do przygotowania własnych (otwórz w Excelu, podmień dane, zapisz jako CSV).</p>
 
       <h2>Przygotowanie (koordynator)</h2>
-      <Step n={1} title="Założenie spisu" does="Spis to jedno zdarzenie inwentaryzacyjne. Wszystkie sesje, wpisy i raporty należą do niego." needs="nazwa, pole spisowe, cut-off (chwila zamrożenia ruchów), zespół, osoba materialnie odpowiedzialna.">
+      <Step n={1} title="Założenie spisu" does="Spis to jedno zdarzenie inwentaryzacyjne. Wszystkie sesje, wpisy i raporty należą do niego." needs="nazwa, pole spisowe, zespół, osoba materialnie odpowiedzialna.">
         <li>Ekran główny → <b>Nowy spis (koordynator)</b>.</li>
-        <li>Nazwa: <i>Przykład — podkładki</i>, pole spisowe: <i>Magazyn A</i>, cut-off: dziś 15:00 → <b>Załóż spis</b>.</li>
+        <li>Nazwa: <i>Przykład — podkładki</i>, pole spisowe: <i>Magazyn A</i> → <b>Załóż spis</b>.</li>
       </Step>
       <Step n={2} title="Kartoteka, aliasy, lokalizacje" does="Kartoteka mówi, co to za pozycja i w jakiej jednostce się liczy. Alias łączy kod z etykiety z indeksem, a przelicznik zamienia karton na sztuki. Lista lokalizacji daje postęp „X z Y” i raport niepoliczonych." needs="pliki CSV bez ilości (stan księgowy jest odrzucany); separator ; , albo tabulator. Bez kartoteki kluczem jest sam kod.">
         <li>Na ekranie spisu: <b>kartoteka.csv</b> → wybierz plik → raport „zaimportowano 5”.</li>
@@ -157,8 +157,8 @@ export function Example() {
         <li>Kontrolujący: <b>Dołącz</b> pakietem → sesja <b>runda 2</b> → <b>Lista do przeliczenia</b> → liczenie → eksport JSON.</li>
         <li>Koordynator importuje plik → raport różnic. Decyzje podejmuje komisja.</li>
       </Step>
-      <Step n={19} title="Gdy skaner nie działa" does="Diagnostyka pokazuje surowy odczyt (⟨GS⟩, ⟨RS⟩), odstępy między znakami i wynik rozpoznania." needs="skaner w trybie klawiatury z sufiksem Enter; najlepiej z prefiksem (np. ~) ustawionym też w aplikacji.">
-        <li>Ekran główny → <b>Diagnostyka skanera</b> → zeskanuj kod → przeczytaj podpowiedź (np. „ustaw próg 70 ms”).</li>
+      <Step n={19} title="Gdy skaner nie działa" does="Skaner musi wysyłać kod jak klawiatura, z Enterem na końcu." needs="skaner w trybie klawiatury z sufiksem Enter; najlepiej z prefiksem (np. ~) ustawionym też w aplikacji.">
+        <li>Ustawienia → <b>Skaner sprzętowy</b> → wpisz ten sam prefiks co w skanerze albo zwiększ próg odstępu między znakami.</li>
       </Step>
     </Screen>
   );
