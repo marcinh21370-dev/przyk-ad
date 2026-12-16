@@ -5,6 +5,9 @@ import { db, nowIso, uuid } from '../db';
 import { classify, labelOf } from '../core/scan';
 import { lookupKey } from '../core/gtin';
 import { Camera } from './Camera';
+import { getDetector } from '../camera';
+import { thumbnail } from './PhotoCount';
+import { patternMassG } from './Patterns';
 import { ask, confirm, go, info, Screen, useApp, useScan } from './common';
 import { feedback } from './feedback';
 
@@ -94,6 +97,53 @@ export function RackEdit({ rackId }: { rackId: string }) {
   const [owners, setOwners] = useState(new Map<string, string>());
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [photo, setPhoto] = useState('');
+
+  /** Photo of a label (camera or file): thumbnail kept, the code read from it when visible. */
+  const readPhoto = async (f?: File) => {
+    if (!f) return;
+    try {
+      const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
+      const t = await thumbnail(img);
+      const found = await (await getDetector()).detect(img).catch(() => []);
+      return { dataUrl: t.dataUrl, code: (found.find((x) => /^\d{8,14}$/.test(x.rawValue)) ?? found[0])?.rawValue };
+    } catch (e) {
+      await info('Nie odczytano zdjęcia', (e as Error).message);
+    }
+  };
+  const addPhoto = async (f?: File) => {
+    const r = await readPhoto(f);
+    if (!r) return;
+    setPhoto(r.dataUrl);
+    if (r.code && !code) setCode(r.code);
+    else if (!r.code && !code) await info('Nie odczytano kodu ze zdjęcia', 'Wpisz kod ręcznie (cyfry pod kodem kreskowym).');
+  };
+  const setLabelPhoto = async (c: string, f?: File) => {
+    const r = await readPhoto(f);
+    if (!r || !rack) return;
+    await db.racks.update(rack.id, { photos: { ...rack.photos, [c]: r.dataUrl }, updatedAt: nowIso() });
+    await load();
+  };
+  const preview = async (c: string) => {
+    const r = await db.racks.get(rackId); // fresh: the preview reopens after a photo is added
+    const pt = patterns.find((x) => x.code === c);
+    const img = r?.photos?.[c] ?? pt?.photo;
+    const file = (label: string, capture: boolean) => (
+      <label className="button">{label}<input type="file" accept="image/*" capture={capture ? 'environment' : undefined} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void setLabelPhoto(c, f).then(() => preview(c)); }} /></label>
+    );
+    void ask({
+      title: r?.names[c] ?? pt?.name ?? c,
+      render: () => (
+        <div data-testid="label-preview">
+          {img ? <img className="evidence" src={img} alt="Zdjęcie etykiety" /> : <p className="muted small">Brak zdjęcia etykiety.</p>}
+          <p className="mono">{c}</p>
+          {pt && <p className="small">Wzorzec: {pt.name} · {pt.pcs} szt. · MasaR {pl(patternMassG(pt))} g</p>}
+          <div className="row2">{file(img ? 'Zmień zdjęcie' : 'Zrób zdjęcie', true)}{file('Wybierz plik', false)}</div>
+        </div>
+      ),
+      buttons: [{ id: 'x', label: 'Zamknij', kind: 'primary' }],
+    });
+  };
   const load = async () => {
     const r = await db.racks.get(rackId);
     if (!r) return go('#/db');
@@ -105,7 +155,7 @@ export function RackEdit({ rackId }: { rackId: string }) {
   };
   useEffect(() => void load(), [rackId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const attach = async (raw: string, label?: string) => {
+  const attach = async (raw: string, label?: string, pic?: string) => {
     const c = lookupKey(raw);
     if (!c || !rack) return;
     if (rack.codes.includes(c)) return info('Ta etykieta już jest na tym regale');
@@ -113,17 +163,20 @@ export function RackEdit({ rackId }: { rackId: string }) {
     if (other && !(await confirm('Kod jest na innym regale', `${c} należy do „${other.name}”. Przenieść na „${rack.name}”?`, 'Przenieś'))) return;
     await db.transaction('rw', db.racks, async () => {
       if (other) await db.racks.update(other.id, { codes: other.codes.filter((x) => x !== c), updatedAt: nowIso() });
-      await db.racks.update(rack.id, { codes: [...rack.codes, c], names: label ? { ...rack.names, [c]: label } : rack.names, updatedAt: nowIso() });
+      const img = pic ?? other?.photos?.[c];
+      await db.racks.update(rack.id, { codes: [...rack.codes, c], names: label ? { ...rack.names, [c]: label } : rack.names, photos: img ? { ...rack.photos, [c]: img } : rack.photos, updatedAt: nowIso() });
     });
     feedback('ok');
     setCode('');
     setName('');
+    setPhoto('');
     await load();
   };
   const detach = async (c: string) => {
     if (!rack) return;
     const { [c]: _, ...names } = rack.names;
-    await db.racks.update(rack.id, { codes: rack.codes.filter((x) => x !== c), names, updatedAt: nowIso() });
+    const { [c]: _p, ...photos } = rack.photos ?? {};
+    await db.racks.update(rack.id, { codes: rack.codes.filter((x) => x !== c), names, photos, updatedAt: nowIso() });
     await load();
   };
   const rename = async () => {
@@ -157,21 +210,26 @@ export function RackEdit({ rackId }: { rackId: string }) {
       <ul className="rows" data-testid="rack-codes">
         {rack.codes.map((c) => (
           <li key={c}>
-            <b className="mono">{c}</b> {rack.names[c] ?? pname.get(c) ?? ''} <button className="link" onClick={() => void detach(c)}>odepnij</button>
+            <button className="link" onClick={() => void preview(c)} data-testid="rack-label">{(rack.photos?.[c] ?? patterns.find((x) => x.code === c)?.photo) ? '🖼 ' : ''}<b className="mono">{c}</b> {rack.names[c] ?? pname.get(c) ?? ''}</button> <button className="link" onClick={() => void detach(c)}>odepnij</button>
           </li>
         ))}
       </ul>
       {!rack.codes.length && <p className="muted small">Brak etykiet. Zeskanuj je skanerem, wpisz poniżej albo zaznacz wzorce kartonów.</p>}
 
       <h2>Dodaj etykietę</h2>
-      <p className="hint">Zeskanuj kod skanerem albo kamerą (dodaje się sam) albo wpisz go ręcznie.</p>
+      <p className="hint">Zeskanuj kod skanerem albo kamerą (dodaje się sam), wpisz go ręcznie albo dodaj zdjęcie etykiety — kod odczyta się ze zdjęcia. Dotknij przypiętej etykiety, żeby zobaczyć podgląd i dodać zdjęcie.</p>
       <button className="wide" onClick={() => setCam(!cam)} data-testid="rack-camera">{cam ? 'Wyłącz kamerę' : 'Skanuj kamerą'}</button>
       {cam && <Camera onDetect={(raw, format) => read(raw, 'camera', format)} onClose={() => setCam(false)} />}
       <div className="row2">
         <label className="field"><span>Kod</span><input inputMode="text" value={code} onChange={(e) => setCode(e.target.value)} data-testid="rack-code" /></label>
         <label className="field"><span>Nazwa (opcjonalnie)</span><input value={name} onChange={(e) => setName(e.target.value)} data-testid="rack-name" /></label>
       </div>
-      <button className="primary wide" disabled={!code.trim()} onClick={() => void attach(code, name.trim() || undefined)}>Przypnij do {rack.name}</button>
+      <div className="row2">
+        <label className="button">Zdjęcie etykiety<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
+        <label className="button">Wybierz plik<input type="file" accept="image/*" hidden data-testid="rack-photo" onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
+      </div>
+      {photo && <img className="evidence" src={photo} alt="Zdjęcie etykiety" />}
+      <button className="primary wide" disabled={!code.trim()} onClick={() => void attach(code, name.trim() || undefined, photo || undefined)}>Przypnij do {rack.name}</button>
 
       {patterns.length > 0 && (
         <>

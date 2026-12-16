@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { counts, msg, newInventory, scan, startSession } from './helpers';
+import { counts, labelPng, msg, newInventory, scan, startSession } from './helpers';
 
 test('Baza regałów: Regał 1–5, przypięte etykiety; przy liczeniu lista regałów, błąd przy rzeczy z innego regału z podpowiedzią', async ({ page }) => {
   await page.goto('./');
@@ -33,4 +33,26 @@ test('Baza regałów: Regał 1–5, przypięte etykiety; przy liczeniu lista reg
   // Not in the database: counted wherever it is.
   await scan(page, '4006381333931');
   await expect(msg(page)).toHaveText('Zapisano: 04006381333931 1 szt.');
+});
+
+test('Etykieta na regale: zdjęcie z pliku (kod odczytany ze zdjęcia), podgląd po dotknięciu, zdjęcie dodane później', async ({ page }) => {
+  await page.goto('./#/db');
+  await page.getByTestId('rack-row').filter({ hasText: 'Regał 2' }).click();
+  await page.getByTestId('rack-photo').setInputFiles({ name: 'etykieta.png', mimeType: 'image/png', buffer: labelPng('2000000137254') });
+  await expect(page.getByTestId('rack-code')).toHaveValue('2000000137254', { timeout: 20_000 });
+  await page.getByTestId('rack-name').fill('KOMPLET OP-1003');
+  await page.getByRole('button', { name: 'Przypnij do Regał 2' }).click();
+  await page.getByTestId('rack-label').filter({ hasText: 'KOMPLET OP-1003' }).click();
+  const prev = page.getByTestId('label-preview');
+  await expect(prev.locator('img')).toBeVisible();
+  await expect(prev).toContainText('02000000137254');
+  await page.getByRole('dialog').getByRole('button', { name: 'Zamknij' }).click();
+
+  // A label attached without a photo gets one from its preview.
+  await page.getByTestId('rack-code').fill('96385074');
+  await page.getByRole('button', { name: 'Przypnij do Regał 2' }).click();
+  await page.getByTestId('rack-label').filter({ hasText: '96385074' }).click();
+  await expect(page.getByTestId('label-preview')).toContainText('Brak zdjęcia etykiety.');
+  await page.getByTestId('label-preview').locator('input[type=file]').last().setInputFiles({ name: 'e.png', mimeType: 'image/png', buffer: labelPng('2000000137254') });
+  await expect(page.getByTestId('label-preview').locator('img')).toBeVisible({ timeout: 20_000 });
 });
