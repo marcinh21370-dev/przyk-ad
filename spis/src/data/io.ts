@@ -87,9 +87,12 @@ export async function exportXlsx(sessionId: string) {
     st.get(e.id) ?? '', e.kind === 'loc_done' ? 'lokalizacja zakończona' : e.kind === 'loc_empty' ? 'lokalizacja pusta' : e.kind === 'void' ? 'cofnięcie' : 'liczenie',
     e.corrects ?? '', e.reason ?? '', e.supersedes?.length ?? '', noteCell(e), e.id,
   ]));
+  // Each counted scan of a folder label is one carton (inputs.carton).
+  const cartons = (r: { itemKey: string; owner: string; unit: string; locationCode?: string }) =>
+    eff.filter((e) => !e.kind && e.inputs?.carton && e.itemKey === r.itemKey && e.owner === r.owner && e.unit === r.unit && (r.locationCode === undefined || e.locationCode === r.locationCode)).length;
   const sumRows = (byLoc: boolean): Cell[][] => [
-    [...(byLoc ? ['Lokalizacja'] : []), 'Indeks', 'Nazwa', 'Właściciel', 'Ilość', 'Jednostka', '± U', 'Szacunek', 'Wpisów', 'Uwagi'],
-    ...sumEntries(eff, byLoc).map((r) => [...(byLoc ? [r.locationCode ?? ''] : []), r.itemKey, nm.get(r.itemKey) ?? '', r.owner, Number(r.qty), r.unit, uCell(r), r.estimate ? 'tak' : '', r.count, r.notes?.join('; ') ?? '']),
+    [...(byLoc ? ['Lokalizacja'] : []), 'Indeks', 'Nazwa', 'Właściciel', 'Ilość', 'Jednostka', '± U', 'Szacunek', 'Wpisów', 'Kartonów', 'Uwagi'],
+    ...sumEntries(eff, byLoc).map((r) => [...(byLoc ? [r.locationCode ?? ''] : []), r.itemKey, nm.get(r.itemKey) ?? '', r.owner, Number(r.qty), r.unit, uCell(r), r.estimate ? 'tak' : '', r.count, cartons(r) || '', r.notes?.join('; ') ?? '']),
   ];
   const marks = new Map(eff.filter((e) => e.kind).map((e) => [e.locationCode, e.kind]));
   const counted = new Map<string, number>();
@@ -105,8 +108,8 @@ export async function exportXlsx(sessionId: string) {
     ['Eksport', localTime(new Date().toISOString())], ['Uwaga', 'Szacunki (± U, U = 2u) nie są liczbami dokładnymi; decyzję podejmuje komisja.']];
   const bytes = buildXlsx([
     { name: 'Wpisy', rows, widths: [6, 18, 14, 18, 28, 26, 18, 12, 9, 12, 10, 8, 16, 8, 9, 12, 12, 18, 12, 16, 10, 16, 36] },
-    { name: 'Sumy', rows: sumRows(false), widths: [18, 30, 14, 12, 9, 8, 9, 8] },
-    { name: 'Sumy wg lokalizacji', rows: sumRows(true), widths: [14, 18, 30, 14, 12, 9, 8, 9, 8] },
+    { name: 'Sumy', rows: sumRows(false), widths: [18, 30, 14, 12, 9, 8, 9, 8, 9] },
+    { name: 'Sumy wg lokalizacji', rows: sumRows(true), widths: [14, 18, 30, 14, 12, 9, 8, 9, 8, 9] },
     { name: 'Lokalizacje', rows: locRows, widths: [14, 30, 14, 8] },
     { name: 'Info', rows: info, widths: [26, 60] },
   ]);
